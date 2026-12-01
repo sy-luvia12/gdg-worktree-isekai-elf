@@ -378,13 +378,14 @@ P-2 응답:
 | 상태 | code | 상황 |
 | --- | --- | --- |
 | 400 | `INVALID_PHOTO` | 경로가 없거나 내 사진이 아님 |
+| 401 | `UNAUTHORIZED` | 로그인 토큰이 없거나 유효하지 않음 |
 | 404 | `NO_PLANT_FOUND` | 식물로 인식하지 못함(Pl@ntNet의 404). 다시 찍기 안내 |
 | 429 | `DAILY_LIMIT` | 사용자의 하루 식별 한도 초과 |
 | 502 | `IDENTIFY_FAILED` | 외부 서비스 오류 또는 Pl@ntNet 한도 초과(무료 키는 서비스 전체 하루 500회) |
 
 한도:
 
-- 오늘(KST) 내 `identifications` 행 수를 세어 한도를 넘으면 외부 호출 없이 `DAILY_LIMIT`을 돌려준다.
+- 사용자당 하루 20번이다. 오늘(KST) 내 `identifications` 행 수를 세어 한도를 넘으면 외부 호출 없이 `DAILY_LIMIT`을 돌려준다.
 - Pl@ntNet을 호출한 시도는 `NO_PLANT_FOUND`여도 `candidates`를 빈 배열로 해서 행을 남기고 횟수에 센다.
 - `INVALID_PHOTO`와 `IDENTIFY_FAILED`는 행을 남기지 않는다.
 
@@ -694,7 +695,7 @@ supabase.rpc('register_plant', {
 - 응답 형식은 LLM API의 스키마 강제 기능으로 맞춘다.
 - LLM API 키는 Supabase secrets에 두고 Edge Function에서만 읽는다. 모델 이름은 `model`에 남긴다.
 
-요청 (`note`는 선택):
+요청 (`note`는 선택이며 앞 500자만 쓴다):
 
 ```json
 { "user_plant_id": "7a0b...", "photo_path": "3f2a.../c3d4.jpg", "note": "잎 끝이 갈색이에요" }
@@ -728,11 +729,12 @@ supabase.rpc('register_plant', {
 | 상태 | code | 상황 |
 | --- | --- | --- |
 | 400 | `INVALID_PHOTO` | 경로가 없거나 내 사진이 아님 |
+| 401 | `UNAUTHORIZED` | 로그인 토큰이 없거나 유효하지 않음 |
 | 404 | `PLANT_NOT_FOUND` | 내 반려식물이 아니거나 없음 |
 | 429 | `DAILY_LIMIT` | 사용자의 하루 검진 한도 초과 |
 | 502 | `HEALTH_CHECK_FAILED` | LLM 서비스 오류 또는 응답 형식 오류 |
 
-한도: 오늘(KST) 저장한 내 검진 기록 수가 한도 이상이면 LLM을 부르지 않고 `DAILY_LIMIT`을 돌려준다. `unknown` 결과도 저장되므로 센다. 저장되지 않는 에러는 세지 않는다.
+한도: 사용자당 하루 5번이다. 오늘(KST) 저장한 내 검진 기록 수가 한도 이상이면 LLM을 부르지 않고 `DAILY_LIMIT`을 돌려준다. `unknown` 결과도 저장되므로 센다. 저장되지 않는 에러는 세지 않는다.
 
 H-2 응답:
 
@@ -798,7 +800,6 @@ Expo Go에서는 원격 푸시가 안 될 수 있다(Android는 SDK 53부터 불
 
 ## 4. 미정 · 확인 필요
 
-- 식별과 건강 검진의 사용자별 하루 한도 횟수
 - 소셜 로그인 종류(`provider`)
 - 한국어 이름 조회에 쓸 식물 표준 목록의 API 사용 가능 여부
 - 품종(무늬 몬스테라 등)을 종으로 묶어 처리할지
