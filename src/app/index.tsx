@@ -24,7 +24,6 @@ const img = {
   textBox: require('@/assets/images/dummy/object/obj_textbox.png'),
   backBtn: require('@/assets/images/dummy/object/obj_backbtn.png'),
   shutter: require('@/assets/images/dummy/object/obj_camshutter.png'),
-  mimir: require('@/assets/images/dummy/character/char_mimir.png'),
 };
 
 // bg_master 위에서 아래로: 상층부, 전환, 홈, 전환, 비석, 전환, 샘. 화면(역)만 Y에 두고 전환 구간은 스크롤로 지나감.
@@ -39,44 +38,42 @@ const FLICK_V = 250; // 손 뗄 때 속도(px/s)
 const FLICK_D = 50; // 끈 거리(디자인 px)
 
 // ---- 비석 그림·위치 (화면 전용 디자인). 이름·설명·부모 관계는 C-1(api.getCharacters)에서 옴. ----
-// id 는 디자이너 확정 코드(5번대, 초기 분화군 p55).
-// 주의: 진정쌍떡잎/단자엽 이미지 파일명은 옛 6번대를 5로만 낮춘 것이라 코드와 반대 —
-//   파일 p52·c52x = 진정쌍떡잎(p51·c51x), 파일 p51·c51x = 단자엽(p52·c52x).
-// 빨간 원(식물류 묶음) 중심 좌표, 크기 48
+// id 는 API 초안 가계도 코드이고 이미지 파일 이름의 코드와 같다.
+// 빨간 원(식물류 묶음) 중심 좌표. 크기는 줄기 32, 가지 38
 const PARENT_ICONS = [
-  { id: 'p00', x: 180, y: 616, src: require('@/assets/images/dummy/familytree/parent icon/obj_p00.png') },
-  { id: 'p10', x: 180, y: 560, src: require('@/assets/images/dummy/familytree/parent icon/obj_p10.png') },
-  { id: 'p11', x: 108, y: 557, src: require('@/assets/images/dummy/familytree/parent icon/obj_p11.png') },
-  { id: 'p20', x: 179, y: 501, src: require('@/assets/images/dummy/familytree/parent icon/obj_p20.png') },
-  { id: 'p21', x: 251, y: 524, src: require('@/assets/images/dummy/familytree/parent icon/obj_p21.png') },
-  { id: 'p30', x: 178, y: 448, src: require('@/assets/images/dummy/familytree/parent icon/obj_p30.png') },
-  { id: 'p31', x: 111, y: 453, src: require('@/assets/images/dummy/familytree/parent icon/obj_p31.png') },
-  { id: 'p40', x: 179, y: 393, src: require('@/assets/images/dummy/familytree/parent icon/obj_p40.png') },
-  { id: 'p41', x: 261, y: 368, src: require('@/assets/images/dummy/familytree/parent icon/obj_p41.png') },
-  { id: 'p55', x: 179, y: 345, src: require('@/assets/images/dummy/familytree/parent icon/obj_p55.png') },
-  { id: 'p51', x: 180, y: 253, src: require('@/assets/images/dummy/familytree/parent icon/obj_p52.png') },
-  { id: 'p52', x: 101, y: 303, src: require('@/assets/images/dummy/familytree/parent icon/obj_p51.png') },
+  { id: 'p00', x: 182, y: 621, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p00.png') },
+  { id: 'p10', x: 182, y: 557, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p10.png') },
+  { id: 'p11', x: 111, y: 557, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p11.png') },
+  { id: 'p20', x: 181, y: 501, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p20.png') },
+  { id: 'p21', x: 247, y: 498, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p21.png') },
+  { id: 'p30', x: 181, y: 438, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p30.png') },
+  { id: 'p31', x: 128, y: 437, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p31.png') },
+  { id: 'p40', x: 181, y: 383, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p40.png') },
+  { id: 'p41', x: 247, y: 377, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p41.png') },
+  { id: 'p55', x: 181, y: 347, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p55.png') },
+  { id: 'p52', x: 182, y: 268, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p52.png') },
+  { id: 'p51', x: 119, y: 331, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p51.png') },
 ];
-// 숫자 배지(식물류) 중심 좌표, 지름 30. 목련(c555)은 배지 없음 — 초기 분화군(p55) 원을 누르면 함께 보여줌.
+// 얼굴 배지(식물류) 중심 좌표, 지름 24. 목련(c555)은 배지 없음 — 초기 분화군(p55) 원을 누르면 함께 보여줌.
 const CHILD_ICONS = [
-  { id: 'c111', x: 74, y: 525, src: require('@/assets/images/dummy/familytree/child icon/obj_c111.png') },
-  { id: 'c112', x: 104, y: 510, src: require('@/assets/images/dummy/familytree/child icon/obj_c112.png') },
-  { id: 'c113', x: 133, y: 521, src: require('@/assets/images/dummy/familytree/child icon/obj_c113.png') },
-  { id: 'c211', x: 258, y: 483, src: require('@/assets/images/dummy/familytree/child icon/obj_c211.png') },
-  { id: 'c311', x: 91, y: 413, src: require('@/assets/images/dummy/familytree/child icon/obj_c311.png') },
-  { id: 'c312', x: 126, y: 413, src: require('@/assets/images/dummy/familytree/child icon/obj_c312.png') },
-  { id: 'c411', x: 218, y: 336, src: require('@/assets/images/dummy/familytree/child icon/obj_c411.png') },
-  { id: 'c412', x: 241, y: 320, src: require('@/assets/images/dummy/familytree/child icon/obj_c412.png') },
-  { id: 'c413', x: 272, y: 316, src: require('@/assets/images/dummy/familytree/child icon/obj_c413.png') },
-  { id: 'c511', x: 124, y: 224, src: require('@/assets/images/dummy/familytree/child icon/obj_c521.png') },
-  { id: 'c512', x: 150, y: 204, src: require('@/assets/images/dummy/familytree/child icon/obj_c522.png') },
-  { id: 'c513', x: 180, y: 196, src: require('@/assets/images/dummy/familytree/child icon/obj_c523.png') },
-  { id: 'c514', x: 208, y: 202, src: require('@/assets/images/dummy/familytree/child icon/obj_c524.png') },
-  { id: 'c515', x: 234, y: 221, src: require('@/assets/images/dummy/familytree/child icon/obj_c525.png') },
-  { id: 'c521', x: 70, y: 276, src: require('@/assets/images/dummy/familytree/child icon/obj_c511.png') },
-  { id: 'c522', x: 95, y: 258, src: require('@/assets/images/dummy/familytree/child icon/obj_c512.png') },
-  { id: 'c523', x: 125, y: 266, src: require('@/assets/images/dummy/familytree/child icon/obj_c513.png') },
-  { id: 'c524', x: 145, y: 284, src: require('@/assets/images/dummy/familytree/child icon/obj_c514.png') },
+  { id: 'c111', x: 80, y: 514, src: require('@/assets/images/dummy/familytree/child icon/obj_c111.png') },
+  { id: 'c112', x: 108, y: 508, src: require('@/assets/images/dummy/familytree/child icon/obj_c112.png') },
+  { id: 'c113', x: 137, y: 514, src: require('@/assets/images/dummy/familytree/child icon/obj_c113.png') },
+  { id: 'c211', x: 248, y: 448, src: require('@/assets/images/dummy/familytree/child icon/obj_c211.png') },
+  { id: 'c311', x: 103, y: 391, src: require('@/assets/images/dummy/familytree/child icon/obj_c311.png') },
+  { id: 'c312', x: 144, y: 390, src: require('@/assets/images/dummy/familytree/child icon/obj_c312.png') },
+  { id: 'c411', x: 216, y: 335, src: require('@/assets/images/dummy/familytree/child icon/obj_c411.png') },
+  { id: 'c412', x: 247, y: 323, src: require('@/assets/images/dummy/familytree/child icon/obj_c412.png') },
+  { id: 'c413', x: 279, y: 334, src: require('@/assets/images/dummy/familytree/child icon/obj_c413.png') },
+  { id: 'c521', x: 119, y: 227, src: require('@/assets/images/dummy/familytree/child icon/obj_c521.png') },
+  { id: 'c522', x: 146, y: 212, src: require('@/assets/images/dummy/familytree/child icon/obj_c522.png') },
+  { id: 'c523', x: 181, y: 201, src: require('@/assets/images/dummy/familytree/child icon/obj_c523.png') },
+  { id: 'c524', x: 220, y: 214, src: require('@/assets/images/dummy/familytree/child icon/obj_c524.png') },
+  { id: 'c525', x: 243, y: 239, src: require('@/assets/images/dummy/familytree/child icon/obj_c525.png') },
+  { id: 'c511', x: 77, y: 301, src: require('@/assets/images/dummy/familytree/child icon/obj_c511.png') },
+  { id: 'c512', x: 104, y: 285, src: require('@/assets/images/dummy/familytree/child icon/obj_c512.png') },
+  { id: 'c513', x: 133, y: 285, src: require('@/assets/images/dummy/familytree/child icon/obj_c513.png') },
+  { id: 'c514', x: 155, y: 304, src: require('@/assets/images/dummy/familytree/child icon/obj_c514.png') },
 ];
 // 엘프 그림(식물류 id → 파일). ponytail: 서버 image_path 대신 로컬 파일. 그림을 Storage로 옮기면 image_path 사용.
 const CHAR_IMG: Record<string, number> = {
@@ -89,15 +86,15 @@ const CHAR_IMG: Record<string, number> = {
   c411: require('@/assets/images/dummy/character/char_c411.png'),
   c412: require('@/assets/images/dummy/character/char_c412.png'),
   c413: require('@/assets/images/dummy/character/char_c413.png'),
-  c511: require('@/assets/images/dummy/character/char_c521.png'),
-  c512: require('@/assets/images/dummy/character/char_c522.png'),
-  c513: require('@/assets/images/dummy/character/char_c523.png'),
-  c514: require('@/assets/images/dummy/character/char_c524.png'),
-  c515: require('@/assets/images/dummy/character/char_c525.png'),
-  c521: require('@/assets/images/dummy/character/char_c511.png'),
-  c522: require('@/assets/images/dummy/character/char_c512.png'),
-  c523: require('@/assets/images/dummy/character/char_c513.png'),
-  c524: require('@/assets/images/dummy/character/char_c514.png'),
+  c521: require('@/assets/images/dummy/character/char_c521.png'),
+  c522: require('@/assets/images/dummy/character/char_c522.png'),
+  c523: require('@/assets/images/dummy/character/char_c523.png'),
+  c524: require('@/assets/images/dummy/character/char_c524.png'),
+  c525: require('@/assets/images/dummy/character/char_c525.png'),
+  c511: require('@/assets/images/dummy/character/char_c511.png'),
+  c512: require('@/assets/images/dummy/character/char_c512.png'),
+  c513: require('@/assets/images/dummy/character/char_c513.png'),
+  c514: require('@/assets/images/dummy/character/char_c514.png'),
   c555: require('@/assets/images/dummy/character/char_c555.png'),
 };
 
@@ -134,6 +131,7 @@ type Line = { title: string; body: string };
 const shrink = (style: StyleProp<ViewStyle>) => ({ pressed }: PressableStateCallbackType) => [style, pressed && styles.shrink];
 const sink = (style: StyleProp<ViewStyle>) => ({ pressed }: PressableStateCallbackType) => [style, pressed && styles.sink];
 
+const HIT = 4; // 비석 아이콘이 작아 누르는 범위만 넓힘(px)
 const PLANT = 120; // 반려식물 아이콘 크기(디자인 px)
 
 export default function WorldScreen() {
@@ -358,22 +356,21 @@ export default function WorldScreen() {
             <Image source={CHAR_IMG[mainChar]} style={StyleSheet.absoluteFill} />
           </Pressable>
 
-          {/* 비석: 빨간 원 = 식물류 묶음, 숫자 배지 = 식물류. 활성화 전엔 그림 안 그림 → 배경의 회색 그대로 */}
+          {/* 비석: 빨간 원 = 식물류 묶음, 얼굴 배지 = 식물류. 활성화 전엔 그림 안 그림 → 배경의 회색 그대로 */}
           <Image source={img.odin} style={box(100, Y.stone + 55, 48, 48)} />
           {PARENT_ICONS.map((p) => (
-            <Pressable key={p.id} style={shrink(box(p.x - 24, Y.stone + p.y - 24, 48, 48))} onPress={() => openParent(p.id)} disabled={step !== 'idle'}>
+            <Pressable key={p.id} style={shrink(box(p.x - p.size / 2, Y.stone + p.y - p.size / 2, p.size, p.size))} hitSlop={HIT} onPress={() => openParent(p.id)} disabled={step !== 'idle'}>
               {isActive(p.id, characters, collected) && <Image source={p.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
           {CHILD_ICONS.map((c) => (
-            <Pressable key={c.id} style={shrink(box(c.x - 15, Y.stone + c.y - 15, 30, 30))} onPress={() => openChild(c.id)} disabled={step !== 'idle'}>
+            <Pressable key={c.id} style={shrink(box(c.x - 12, Y.stone + c.y - 12, 24, 24))} hitSlop={HIT} onPress={() => openChild(c.id)} disabled={step !== 'idle'}>
               {collected.includes(c.id) && <Image source={c.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
           {step === 'result' && result && <Image source={CHAR_IMG[result]} style={box(110, Y.stone + 230, 160, 160)} />}
 
-          {/* 샘 */}
-          <Image source={img.mimir} style={box(60, Y.mimir + 180, 240, 240)} />
+          {/* 샘: 미미르는 bg_master에 그려져 있음 */}
         </Animated.View>
         </View>
       </GestureDetector>

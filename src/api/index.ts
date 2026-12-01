@@ -11,7 +11,8 @@ export type Character = {
   kind: 'parent' | 'child';
   name: string;
   description: string;
-  image_path: string;
+  image_path: string | null; // 부모 노드는 null
+  icon_path: string | null; // 목련(c555)은 배지가 없어 null
 };
 export type CharacterRef = Pick<Character, 'id' | 'name' | 'image_path'>;
 
