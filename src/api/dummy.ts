@@ -202,6 +202,11 @@ export async function getPlant(id: string): Promise<UserPlantDetail> {
   return { ...pl, plant_species: pl.species_id ? species(pl.species_id) : null };
 }
 
+export async function deletePlant(id: string) {
+  const i = plants.findIndex((x) => x.id === id);
+  if (i >= 0) plants.splice(i, 1);
+}
+
 const CHECK_SAMPLES: Pick<HealthCheck, 'status' | 'summary' | 'mimir_message' | 'causes' | 'actions' | 'confidence'>[] = [
   {
     status: 'green',
