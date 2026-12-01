@@ -3,5 +3,8 @@
 [functions.delete-account]
 verify_jwt = false
 
+[functions.health-check]
+verify_jwt = false
+
 [functions.send-reminders]
 verify_jwt = false
