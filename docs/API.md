@@ -32,13 +32,13 @@
 
 - ID는 `uuid`다. `characters.id`만 `text` 코드(예: `c521`)다.
 - 시각은 `timestamptz`, ISO 8601(`2026-10-29T12:00:00+09:00`)이다. 날짜만 필요한 칸은 `date`다.
-- `*_interval_days`는 1 이상, `confidence`는 0 이상 1 이하, `memo`는 길이 제한이 있다(DB `CHECK`). 범위를 벗어난 값은 저장되지 않고 Supabase 기본 에러로 돌아온다. FE는 주기 입력을 1 이상으로 제한한다.
+- `*_interval_days`는 1 이상, `confidence`는 0 이상 1 이하, `memo`는 500자 이하다(DB `CHECK`). 범위를 벗어난 값은 저장되지 않고 Supabase 기본 에러로 돌아온다. FE는 주기 입력을 1 이상으로 제한한다.
 
 ### 사진
 
 - Storage 버킷 `photos`(비공개)에 올린다. 경로는 `{user_id}/{uuid}.jpg`다. DB에는 경로만 저장하고, 화면에 띄울 때 signed URL을 발급받는다.
 - 업로드 전에 앱에서 긴 변 1280px, JPEG 품질 0.7 정도로 줄인다.
-- 서버는 용량·형식(JPEG)을 제한하고, 경로가 `{user_id}/`로 시작할 때만 업로드를 허용한다(Storage RLS). 제한을 넘거나 남의 경로면 업로드가 실패하며, FE는 실패를 처리한다.
+- 서버는 용량(5MB 이하)과 형식(JPEG)을 제한하고, 경로가 `{user_id}/`로 시작할 때만 업로드를 허용한다(Storage RLS). 제한을 넘거나 남의 경로면 업로드가 실패하며, FE는 실패를 처리한다.
 
 ### 캐릭터 이미지
 
@@ -183,9 +183,9 @@ p00 육상식물
 | `user_id` | uuid FK → `profiles` | |
 | `species_id` | uuid FK → `plant_species`, nullable | 식별에 실패하면 비운다 |
 | `nickname` | text | 사용자가 붙인 이름 |
-| `photo_path` | text | 대표 사진 |
+| `photo_path` | text nullable | 대표 사진. 등록할 때는 필수다 |
 | `adopted_on` | date nullable | 데려온 날 |
-| `water_interval_days` | smallint | 등록할 때 종 기본값을 복사한다. 수정할 수 있다 |
+| `water_interval_days` | smallint | 등록할 때 종 기본값을 복사한다. 종이 없으면 7이다. 수정할 수 있다 |
 | `nutrient_interval_days` | smallint nullable | |
 | `repot_interval_days` | smallint nullable | |
 | `pos_x` | numeric nullable | 상층부에서 옮긴 아이콘의 가로 위치(디자인 좌표 360×800 기준). 옮긴 적이 없으면 null |
@@ -420,7 +420,7 @@ supabase.rpc('save_discovery', {
 - `is_new_species`: 처음 모은 종인지.
 - `is_new_character`: 이 식물류에서 처음 모은 종인지. true일 때만 "새 엘프를 깨웠어요" 연출을 `character`로 띄운다.
 - 식물류가 없는 종이면 `is_new_character`는 `false`, `character`는 `null`이다. FE는 판별 실패로 보고 미미르 안내와 함께 다시 찍게 한다.
-- 서버는 저장 전에 `identification_id`(필수)가 내 식별 기록인지, `species_id`가 그 후보 안에 있는지 확인한다. 어기면 RPC 에러이며 FE는 저장 실패를 안내한다.
+- 서버는 저장 전에 `identification_id`(필수)가 내 식별 기록인지, `species_id`가 그 후보 안에 있는지, `photo_path`가 내 경로(`{user_id}/`)인지 확인한다. 어기면 RPC 에러이며 FE는 저장 실패를 안내한다.
 
 #### I-3 수집 기록
 
@@ -537,12 +537,12 @@ I-3b 응답 (`plant_species`에는 모든 칼럼이 들어간다. `characters`�
 | U-1 | 반려식물 등록 | `supabase.rpc('register_plant', {...})` (`POST /rest/v1/rpc/register_plant`) |
 | U-2 | 식물함 목록 | `from('user_plant_status').select('*')` |
 | U-3 | 반려식물 상세 | `from('user_plants').select('*, plant_species(*)').eq('id', id).single()` |
-| U-4 | 이름·주기·종·위치 수정 | `from('user_plants').update({ nickname, water_interval_days, ... }).eq('id', id)` |
+| U-4 | 이름·주기·종·위치·대표 사진·데려온 날 수정 | `from('user_plants').update({ nickname, water_interval_days, ... }).eq('id', id)` |
 | U-5 | 삭제 | `from('user_plants').delete().eq('id', id)` |
 
 #### U-1 반려식물 등록
 
-`identify` 결과에서 종을 고른 뒤 호출한다. 종 기본 주기를 복사하고 도감에도 수집 기록을 남긴다.
+`identify` 결과에서 종을 고른 뒤 호출한다. 종 기본 주기를 복사한다. `identification_id`를 함께 보내면 도감에도 수집 기록을 남긴다.
 
 ```ts
 supabase.rpc('register_plant', {
@@ -577,8 +577,10 @@ supabase.rpc('register_plant', {
 }
 ```
 
-- `species_id`가 `null`이면 수집 기록을 남기지 않고, `is_new_species`와 `is_new_character`는 `false`, `character`는 `null`이다.
-- `identification_id`를 보내면 I-2와 같이 내 식별 기록인지, `species_id`가 후보 안에 있는지 확인한다. 어기면 RPC 에러이며 FE는 등록 실패를 안내한다.
+- `species_id`가 `null`이거나 `identification_id`가 없으면 수집 기록을 남기지 않고, `is_new_species`와 `is_new_character`는 `false`, `character`는 `null`이다.
+- `species_id`가 `null`이면 물 주기는 7일이고 영양제·분갈이 주기는 `null`이다.
+- `nickname`은 비울 수 없고 `photo_path`는 내 경로(`{user_id}/`)여야 한다.
+- `identification_id`를 보내면 `species_id`도 필요하다. I-2와 같이 내 식별 기록인지, `species_id`가 후보 안에 있는지 확인한다. 어기면 RPC 에러이며 FE는 등록 실패를 안내한다.
 
 #### U-2 식물함 목록
 
@@ -610,7 +612,7 @@ supabase.rpc('register_plant', {
 
 #### U-4 수정
 
-바꿀 칼럼만 보낸다. 위치는 `pos_x`, `pos_y`다. 응답은 바뀐 `user_plants` 행이다.
+바꿀 칼럼만 보낸다. 바꿀 수 있는 칼럼은 `nickname`, `species_id`, `photo_path`, `adopted_on`, `water_interval_days`, `nutrient_interval_days`, `repot_interval_days`, `pos_x`, `pos_y`(위치)다. 응답은 바뀐 `user_plants` 행이다.
 
 ```json
 { "nickname": "큰초록이", "water_interval_days": 5 }
@@ -797,7 +799,6 @@ Expo Go에서는 원격 푸시가 안 될 수 있다(Android는 SDK 53부터 불
 ## 4. 미정 · 확인 필요
 
 - 식별과 건강 검진의 사용자별 하루 한도 횟수
-- `memo` 길이 제한 값
 - 소셜 로그인 종류(`provider`)
 - 한국어 이름 조회에 쓸 식물 표준 목록의 API 사용 가능 여부
 - 품종(무늬 몬스테라 등)을 종으로 묶어 처리할지
