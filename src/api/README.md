@@ -1,0 +1,51 @@
+# src/api
+
+화면이 부르는 API를 모은 곳. 번호(C-1 등)는 `docs/API.md` 번호.
+
+- `index.ts`: 화면이 쓰는 함수와 응답 타입. supabase 에 연결됨.
+- `supabase.ts`: 클라이언트. 로그인 정보는 폰에 저장함.
+- `auth.ts`: 구글 로그인(A-1). 로그인 화면은 `src/components/login-gate.tsx`.
+- `dummy.ts`: 두 군데만 남음. 건강 검진(H-1, 서버 함수 배포 전), 서버에 비어 있는 캐릭터 설명.
+
+## 실행 준비
+
+`.env.local`(git 에 안 올라감)에 두 값을 넣는다. publishable 키만 쓴다. secret 키는 넣지 않는다.
+
+```
+EXPO_PUBLIC_SUPABASE_URL=
+EXPO_PUBLIC_SUPABASE_KEY=
+```
+
+폰(Expo Go)에서 로그인하려면 IP 대신 맥의 이름으로 실행한다(macOS).
+
+```bash
+REACT_NATIVE_PACKAGER_HOSTNAME="$(scutil --get LocalHostName).local" npx expo start
+```
+
+Supabase 는 로그인 뒤 돌아갈 주소가 `192.168.x.x` 같은 IP 면 Redirect URLs 에 `exp://**` 가 있어도 받지 않고 Site URL 로 보낸다. 그러면 iOS 에 "주소가 유효하지 않기 때문에 열 수 없습니다"가 뜬다.
+
+## 화면별로 쓰는 API
+
+| 화면 | 하는 일 | API |
+| --- | --- | --- |
+| 상층부 | 반려식물 보여주기 | U-2 목록 → U-3 상세(엘프 찾기용) |
+| 상층부 | + 깃발: 반려식물 등록 | P-1 업로드 → I-1 식별 → U-1 등록 |
+| 상층부 | 반려식물 눌러서 건강검진 | P-1 업로드 → H-1 검진 |
+| 홈(하층부) | + 깃발: 식물 수집 | P-1 업로드 → I-1 식별 → I-2 수집 저장 |
+| 홈(하층부) | 메인 캐릭터 고르기 | C-2a(모은 식물류) · 저장은 아래 참고 |
+| 비석 | 가계도 아이콘 켜기, 눌러서 설명 | C-1 + C-2a |
+| 샘 | 식별·검진 기다리는 동안 미미르 표시 | 없음 |
+
+화면이 아직 없어서 안 쓰는 API: P-2 사진 URL, I-3a·I-3b 수집 기록(홈에 최근 수집 목록이 아직 없음), C-2·C-3·C-4 도감 상세, U-4·U-5 반려식물 수정·삭제, L-1~L-4 돌봄 기록, H-2·H-3 검진 기록.
+
+## 서버에는 있고 화면에서 아직 안 쓰는 값
+
+1. 홈 메인 캐릭터: `from('profiles').update({ main_character_id })`. 지금은 앱을 끄면 처음 값으로 돌아감.
+2. 반려식물 아이콘 위치: `user_plants.pos_x`, `pos_y`(디자인 좌표 360×800 기준). 지금은 앱을 끄면 처음 자리로 돌아감.
+3. `user_plant_status` 의 `species_id`, `character_id`. 지금은 U-3 을 한 번 더 부름.
+
+## 앱 쪽에 아직 없는 것
+
+- I-1 후보 고르는 화면이 없어 1순위를 자동 선택함.
+- U-1 별명 입력 화면이 없어 종 이름을 별명으로 넣음.
+- 로그아웃 버튼이 없음.
