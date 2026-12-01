@@ -45,7 +45,7 @@
 - `characters.image_path`(캐릭터 그림)와 `icon_path`(도감 아이콘)는 공개 버킷 `character-images`의 경로다. 읽기 전용이고 로그인 없이도 열린다.
 - 주소는 `supabase.storage.from('character-images').getPublicUrl(path)`로 만든다.
 - 파일은 `characters/{id}.png`, `icons/{id}.png`에 둔다.
-- 부모 노드는 그림이 없어 `image_path`가 `null`이고 아이콘만 있다. `c555`(목련)는 아이콘이 없어 `icon_path`가 `null`이다.
+- 부모 노드는 그림이 없어 `image_path`가 `null`이고 아이콘만 있다.
 - 비활성 이미지 파일은 따로 없다. FE가 같은 이미지를 흑백으로 깔고, 활성이 되면 컬러 이미지를 얹어 누를 수 있게 한다.
 
 ### 에러
