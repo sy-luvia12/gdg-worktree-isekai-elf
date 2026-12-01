@@ -184,6 +184,15 @@ type Line = { title: string; body: string };
 const shrink = (style: StyleProp<ViewStyle>) => ({ pressed }: PressableStateCallbackType) => [style, pressed && styles.shrink];
 const sink = (style: StyleProp<ViewStyle>) => ({ pressed }: PressableStateCallbackType) => [style, pressed && styles.sink];
 
+// 누른 채 화면을 밀거나 식물을 옮겼으면, 손을 뗄 때 누름으로 치지 않음. 손가락이 닿을 때마다 pan의 onBegin이 다시 정함.
+let dragged = false;
+const setDragged = (v: boolean) => {
+  dragged = v;
+};
+const tap = (fn: () => void) => () => {
+  if (!dragged) fn();
+};
+
 const HIT = 4; // 비석 아이콘이 작아 누르는 범위만 넓힘(px)
 const EYE_W = 720; // bg_camera 폭. 화면의 두 배이고 멈추면 왼쪽 절반만 보임
 const PLANT = 156; // 반려식물 아이콘 크기(디자인 px)
@@ -234,8 +243,14 @@ export default function WorldScreen() {
   const pan = usePanGesture({
     enabled: free,
     activeOffsetY: [-10, 10],
+    activeOffsetX: [-10, 10], // 가로로 밀어도 누름이 취소되게
+    onBegin: () => {
+      'worklet';
+      scheduleOnRN(setDragged, !stops.some((y) => Math.abs(pos.value - y) < 1)); // 화면이 움직이는 중에 닿은 것도 누름이 아님
+    },
     onActivate: () => {
       'worklet';
+      scheduleOnRN(setDragged, true);
       cancelAnimation(pos);
       start.value = pos.value;
     },
@@ -422,19 +437,19 @@ export default function WorldScreen() {
           {/* 홈 */}
           {/* 메인 캐릭터. 누르면 모은 캐릭터 중에서 고름 */}
           {!(picking && collected.length) && (
-            <Pressable style={shrink(box(57, Y.home + 282, 257, 257))} onPress={() => setPicking(true)} disabled={!free}>
+            <Pressable style={shrink(box(57, Y.home + 282, 257, 257))} onPress={tap(() => setPicking(true))} disabled={!free}>
               <Image source={CHAR_IMG[mainChar]} style={StyleSheet.absoluteFill} />
             </Pressable>
           )}
 
           {/* 비석: 빨간 원 = 식물류 묶음, 얼굴 배지 = 식물류. 활성화 전엔 그림 안 그림 → 배경의 회색 그대로 */}
           {PARENT_ICONS.map((p) => (
-            <Pressable key={p.id} style={shrink(box(STONE.x + p.x - p.size / 2, STONE.y + p.y - p.size / 2, p.size, p.size))} hitSlop={HIT} onPress={() => openParent(p.id)} disabled={step !== 'idle'}>
+            <Pressable key={p.id} style={shrink(box(STONE.x + p.x - p.size / 2, STONE.y + p.y - p.size / 2, p.size, p.size))} hitSlop={HIT} onPress={tap(() => openParent(p.id))} disabled={step !== 'idle'}>
               {isActive(p.id, characters, collected) && <Image source={p.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
           {CHILD_ICONS.map((c) => (
-            <Pressable key={c.id} style={shrink(box(STONE.x + c.x - 12, STONE.y + c.y - 12, 24, 24))} hitSlop={HIT} onPress={() => openChild(c.id)} disabled={step !== 'idle'}>
+            <Pressable key={c.id} style={shrink(box(STONE.x + c.x - 12, STONE.y + c.y - 12, 24, 24))} hitSlop={HIT} onPress={tap(() => openChild(c.id))} disabled={step !== 'idle'}>
               {collected.includes(c.id) && <Image source={c.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
@@ -567,6 +582,7 @@ function Plant({ s, plant, free, onPress }: { s: number; plant: MyPlant; free: b
     activateAfterLongPress: 400,
     onActivate: () => {
       'worklet';
+      scheduleOnRN(setDragged, true);
       from.value = { x: x.value, y: y.value };
       lifted.value = withTiming(1, { duration: 120 });
     },
@@ -589,7 +605,7 @@ function Plant({ s, plant, free, onPress }: { s: number; plant: MyPlant; free: b
   return (
     <GestureDetector gesture={drag}>
       <Animated.View style={[styles.plant, { width: PLANT * s, height: PLANT * s }, style]}>
-        <Pressable style={shrink(styles.fill)} onPress={onPress} disabled={!free} accessibilityRole="button" accessibilityLabel={plant.nickname}>
+        <Pressable style={shrink(styles.fill)} onPress={tap(onPress)} disabled={!free} accessibilityRole="button" accessibilityLabel={plant.nickname}>
           {plant.character_id && <Image source={CHAR_IMG[plant.character_id]} style={StyleSheet.absoluteFill} />}
         </Pressable>
       </Animated.View>
@@ -604,7 +620,7 @@ function Flag({ s, pos, station, y, free, onPress }: { s: number; pos: SharedVal
   }));
   return (
     <Animated.View style={[at(s)(-20, y, 124, 310), styles.flag, style]}>
-      <Pressable style={sink(styles.fill)} onPress={onPress} disabled={!free}>
+      <Pressable style={sink(styles.fill)} onPress={tap(onPress)} disabled={!free}>
         <Image source={img.addFlag} style={StyleSheet.absoluteFill} />
       </Pressable>
     </Animated.View>
