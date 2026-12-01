@@ -256,15 +256,15 @@ p00 육상식물
 
 | # | 기능 | 호출 |
 | --- | --- | --- |
-| A-1 | 소셜 로그인 | `supabase.auth.signInWithOAuth({ provider })` |
+| A-1 | 구글 로그인 | `supabase.auth.signInWithOAuth({ provider: 'google' })` |
 | A-2 | 내 프로필 | `from('profiles').select('*').eq('id', uid).single()` |
 | A-3 | 대표 캐릭터 변경 | `from('profiles').update({ main_character_id }).eq('id', uid)` |
 | A-4 | 로그아웃 | `supabase.auth.signOut()` |
 | A-5 | 회원 탈퇴 | `supabase.functions.invoke('delete-account')` (`POST /functions/v1/delete-account`) |
 
-#### A-1 소셜 로그인
+#### A-1 구글 로그인
 
-앱 첫 실행에 필수다. 모바일에서는 반환된 `url`을 앱 내 브라우저로 열어 로그인한다. 앱으로 돌아오면 세션이 만들어지고 `profiles`가 자동 생성된다. 응답(구글 예시):
+앱 첫 실행에 필수다. 로그인은 구글만 쓴다. 모바일에서는 `skipBrowserRedirect: true`와 `redirectTo`(앱 주소)를 넣고, 반환된 `url`을 앱 내 브라우저로 열어 로그인한다. 앱으로 돌아온 주소의 토큰으로 `setSession`을 호출하면 세션이 만들어진다. `profiles`는 가입할 때 자동 생성된다. 세션 예시:
 
 ```json
 {
@@ -800,7 +800,6 @@ Expo Go에서는 원격 푸시가 안 될 수 있다(Android는 SDK 53부터 불
 
 ## 4. 미정 · 확인 필요
 
-- 소셜 로그인 종류(`provider`)
 - 한국어 이름 조회에 쓸 식물 표준 목록의 API 사용 가능 여부
 - 품종(무늬 몬스테라 등)을 종으로 묶어 처리할지
 - 식물이 아닌 사진과 흐린 사진의 검진 결과 (구현 후 확인)
