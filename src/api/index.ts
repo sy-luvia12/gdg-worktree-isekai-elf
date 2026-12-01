@@ -188,8 +188,10 @@ export const getMyPlants = async () =>
 export const getPlant = async (id: string) =>
   unwrap<UserPlantDetail>(await supabase.from('user_plants').select('*, plant_species(*)').eq('id', id).single(), LOAD_FAILED);
 
-/** U-5 반려식물 삭제(돌봄·검진 기록도 같이 지워지고 도감은 남음). supabase: from('user_plants').delete().eq('id', id) */
-export const deletePlant = (id: string): Promise<void> => dummy.deletePlant(id);
+/** U-5 반려식물 삭제(돌봄·검진 기록도 같이 지워지고 도감은 남음) */
+export const deletePlant = async (id: string): Promise<void> => {
+  unwrap(await supabase.from('user_plants').delete().eq('id', id), '떠나보내지 못했네. 다시 해 보게.');
+};
 
 /** H-1 건강 검진. 아직 가짜 결과. health-check 함수를 배포하면 identify 처럼 invoke 로 바꿈. */
 export const healthCheck = (args: { user_plant_id: string; photo_path: string; note?: string }): Promise<HealthCheck> =>
