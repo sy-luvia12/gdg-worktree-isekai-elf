@@ -26,6 +26,8 @@ export type DiagnosisInput = {
 };
 
 export type Diagnosis = {
+  /** 사진에 식물이 없으면 false. 이때는 저장하지 않고 다시 찍게 한다 */
+  is_plant: boolean;
   status: 'green' | 'yellow' | 'red';
   summary: string;
   /** 1~3개. confidence 는 0~1 */
@@ -88,6 +90,7 @@ export const SYSTEM = `당신은 식물 돌봄 앱의 건강검진 AI입니다. 
 - 사진과 기록이 서로 맞지 않으면 사진을 우선하고, needs_more_info에 무엇을 확인해야 하는지 적습니다.
 - 주어지지 않은 기록을 지어내지 않습니다. 근거가 부족하면 confidence를 낮추고 후보를 여러 개 적습니다.
 - 사진이 멀쩡해도 기록에 위험 신호가 있으면 미리 알려 줍니다.
+- is_plant: 사진에 식물이 보이면 true, 식물이 아닌 것만 찍혔으면 false입니다. 흐리더라도 식물이면 true입니다.
 - 식물이 아니거나 흐려서 판단할 수 없는 사진이면 1순위 원인을 unknown으로 하고, needs_more_info에 어떻게 다시 찍으면 되는지 적습니다. 식물이 아니면 status는 green으로 두고 observed_symptoms는 비웁니다.
 
 상태 등급(status)
@@ -114,6 +117,7 @@ export function schema(hasHistory: boolean) {
   return {
     type: 'object',
     properties: {
+      is_plant: { type: 'boolean', description: '사진에 식물이 보이면 true. 흐려도 식물이면 true' },
       observed_symptoms: {
         type: 'array', items: { type: 'string' },
         description: '사진에서 실제로 보이는 증상만. 기록 내용은 넣지 않는다. 건강하면 빈 배열.',
@@ -138,7 +142,7 @@ export function schema(hasHistory: boolean) {
       actions: { type: 'array', items: { type: 'string' }, description: '바로 할 수 있는 행동 1~3개, 짧은 명사형' },
       needs_more_info: { type: 'string', description: '더 정확한 진단에 필요한 사진·정보, 하게체. 없으면 빈 문자열' },
     },
-    required: ['observed_symptoms', 'causes', 'status', 'trend', 'summary', 'mimir_message', 'actions', 'needs_more_info'],
+    required: ['is_plant', 'observed_symptoms', 'causes', 'status', 'trend', 'summary', 'mimir_message', 'actions', 'needs_more_info'],
     additionalProperties: false,
   };
 }
@@ -215,6 +219,7 @@ export async function diagnose(input: DiagnosisInput): Promise<Diagnosis> {
       .slice(0, 3)
     : out.causes;
   return {
+    is_plant: out.is_plant !== false,
     status: out.status,
     summary: out.summary,
     causes,

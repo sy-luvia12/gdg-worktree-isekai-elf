@@ -155,7 +155,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const history = await gather(plantId);
-    const result = checked(await diagnose({ photo, note, ...history }), history.recent_checks.length === 0);
+    const diagnosis = await diagnose({ photo, note, ...history });
+    // 식물이 아니면 어차피 다시 찍어야 하므로 저장하지 않는다. 저장하지 않으니 하루 횟수에도 들지 않는다
+    if (!diagnosis.is_plant) {
+      const message = isText(diagnosis.mimir_message) ? diagnosis.mimir_message : '식물이 보이지 않아요. 잎이 잘 보이게 다시 찍어 주세요.';
+      return fail(422, 'NOT_A_PLANT', message);
+    }
+    const result = checked(diagnosis, history.recent_checks.length === 0);
     const saved = await admin
       .from('health_checks')
       .insert({ user_id: userId, user_plant_id: plantId, photo_path: photoPath, ...result })
