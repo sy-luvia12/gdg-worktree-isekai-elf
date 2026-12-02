@@ -181,9 +181,11 @@ Deno.serve(async (req: Request) => {
     if (results.length === 0) return noPlant();
 
     const known = await findSpecies(results.map((r) => r.scientific_name));
+    // 새 종은 Claude 호출이 몇 초씩 걸리므로 후보끼리 기다리지 않게 함께 만든다
+    const found = await Promise.all(results.map((r) => known.get(r.scientific_name) ?? addSpecies(r)));
     const candidates = [];
-    for (const result of results) {
-      const species = known.get(result.scientific_name) ?? (await addSpecies(result));
+    for (const [i, result] of results.entries()) {
+      const species = found[i];
       if (!species) continue;
       candidates.push({
         species_id: species.id,
