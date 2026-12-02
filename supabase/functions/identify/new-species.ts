@@ -110,11 +110,18 @@ export const SYSTEM = `당신은 식물 도감 앱에 새 종의 기본 정보�
 
 - korean_name: 국가표준식물목록에서 쓰는 그 종의 국명 하나. 정해진 국명이 없거나 확신이 없으면 학명을 한글로 소리 나는 대로 옮깁니다(예: Calathea orbifolia → 칼라테아 오르비폴리아). 새 이름을 지어내지 않습니다.
 - family_ko: 과의 한국어 이름만 씁니다 (예: Araceae → 천남성과, Marantaceae → 마란타과). 설명을 붙이지 않습니다.
-- description: 앱 화면에 나가는 짧은 설명. '~해요'체 1~2문장, 80자 안팎. 식물 이름은 넣지 않습니다.
-- light: 빛 안내 한 문장, '~해요'체 (예: "반그늘을 좋아해요").
+- description: 도감에 나가는 설명. 이미 있는 종들과 문체를 맞춥니다.
+  - 그 식물이 무엇인지 한 문장, 40자 안팎. 생김새·꽃·열매·쓰임 중 가장 눈에 띄는 특징 하나를 쓰고 '~예요/이에요'로 끝냅니다.
+  - 식물 이름은 넣지 않고, "매력적이에요", "추천해요", "키우기 좋아요" 같은 꾸밈말이나 권유는 쓰지 않습니다.
+  - 주의가 필요할 때만 두 번째 문장을 하나 붙입니다. 반려동물에게 독이 있는 실내식물은 "반려동물이 먹지 않게 해 주세요.", 사람이 먹으면 위험한 독이 있으면 "독이 있어 먹으면 안 돼요.", 생태계교란 식물은 첫 문장에 '생태계교란 식물'이라고 쓰고 "키우면 안 돼요."를 붙입니다.
+  - 예: "손바닥처럼 갈라진 잎이 가을에 붉게 물드는 나무예요." / "자라면서 잎이 갈라지고 구멍이 생기는 덩굴식물이에요. 반려동물이 먹지 않게 해 주세요." / "꽃가루 알레르기를 일으키는 생태계교란 식물이에요. 키우면 안 돼요."
+- light: 정해진 네 문구 중 그 식물에 가장 맞는 것 하나.
 - water_interval_days: 화분에서 기를 때 일반적인 물 주기(일).
 - nutrient_interval_days: 생장기에 영양제를 주는 주기(일). 영양제가 거의 필요 없으면 null.
 - repot_interval_days: 분갈이 주기(일). 화분에서 기르기 어려운 큰 나무처럼 분갈이가 맞지 않으면 null.`;
+
+// 이미 있는 종들이 쓰는 빛 안내 문구. 화면에서 같은 문구로 보이게 이 중에서만 고르게 한다.
+export const LIGHTS = ['햇빛이 잘 드는 곳을 좋아해요', '반그늘을 좋아해요', '밝은 간접광을 좋아해요', '그늘에서도 잘 견뎌요'] as const;
 
 export const SCHEMA = {
   type: 'object',
@@ -122,7 +129,7 @@ export const SCHEMA = {
     korean_name: { type: 'string' },
     family_ko: { type: 'string' },
     description: { type: 'string' },
-    light: { type: 'string' },
+    light: { type: 'string', enum: [...LIGHTS] },
     water_interval_days: { type: 'integer' },
     nutrient_interval_days: { type: ['integer', 'null'] },
     repot_interval_days: { type: ['integer', 'null'] },

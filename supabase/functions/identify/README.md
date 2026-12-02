@@ -15,6 +15,7 @@
 - 출력: `korean_name`, `korean_name_source`, `family_ko`, `description`, `light`, `water_interval_days`, `nutrient_interval_days`, `repot_interval_days`. 주기는 1 이상이고 영양제·분갈이는 `null`일 수 있다.
 - 한국어 이름은 ① 국가표준식물목록 API(`standard`) → ② Wikidata(`dictionary`) → ③ Claude(`llm`) 순서로 고른다. 앞에서 찾으면 뒤는 쓰지 않고, 출처는 `korean_name_source`에 남긴다. 순서는 plantapi의 한국어 이름 비교 결과를 따랐다.
 - 설명, 빛, 주기, 과 한국어 이름은 Claude Sonnet 5.5(`claude-sonnet-5-5`, 추론 강도 `low`)가 만든다. 이름 조회와 동시에 시작하므로 종 하나에 3~4초 걸린다(실측 5종). 새 종이 여러 개여도 `index.ts`가 함께 만들므로 전체 시간은 가장 느린 종 하나만큼이다.
+- 설명과 빛 안내는 이미 있는 종들과 문체를 맞춘다. 설명은 무엇인지 한 문장(40자 안팎)이고, 반려동물 독성·사람이 먹으면 위험한 독·생태계교란 식물일 때만 기존 문구로 주의 문장을 붙인다. 빛 안내는 기존 네 문구(`LIGHTS`) 중 하나만 고르게 스키마로 막는다.
 - 표준 목록에는 옛 분류가 남아 있다(예: 산세베리아를 백합과로 둠). 그래서 과 학명이 Pl@ntNet과 같을 때만 표준 목록의 과 이름을 쓰고, 아니면 Claude의 번역을 쓴다. Claude의 번역이 "○○과" 모양이 아니면 과 학명을 그대로 넣는다.
 - 정해진 국명이 없는 종(주로 외국 원예종)은 Claude가 학명을 소리 나는 대로 옮긴 이름을 쓰고 출처는 `llm`이다(예: Calathea orbifolia → 칼라테아 오르비폴리아). 그래서 Claude가 이름을 아예 내지 못할 때만 `null`이고, 그 후보는 저장하지 않고 응답에서 빠진다.
 - Claude가 실패하거나 거절해도 `null`이다. 다른 후보는 그대로 나간다.
