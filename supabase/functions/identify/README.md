@@ -5,20 +5,21 @@
 | 파일 | 내용 |
 | --- | --- |
 | `index.ts` | 인증, 사진 확인, 하루 한도, Pl@ntNet 호출, 저장, 응답 |
-| `new-species.ts` | DB에 없는 종의 내용을 만드는 곳. **AI 담당이 채운다** |
+| `new-species.ts` | DB에 없는 종의 한국어 이름, 설명, 돌봄 주기를 만드는 곳 (AI 담당) |
 
 사진 경로는 `{user_id}/{파일 이름}.jpg`(`jpeg`)만 받는다. 파일 이름은 영문, 숫자, `-`, `_`만 쓴다. 다른 글자는 상위 폴더로 해석될 수 있어 `INVALID_PHOTO`다.
 
-## 새 종 채우기 (AI 담당)
-
-지금 `describeNewSpecies`는 `null`을 돌려준다. 그래서 `plant_species`에 있는 종만 후보로 나가고, 후보 중에 아는 종이 하나도 없으면 `IDENTIFY_FAILED`다.
+## 새 종 정보 (`new-species.ts`)
 
 - 입력: `scientific_name`, `genus`, `family`.
 - 출력: `korean_name`, `korean_name_source`, `family_ko`, `description`, `light`, `water_interval_days`, `nutrient_interval_days`, `repot_interval_days`. 주기는 1 이상이고 영양제·분갈이는 `null`일 수 있다.
-- 한국어 이름 조회(식물 표준 목록, 사전, LLM 번역)는 아직 없다. 세 방식을 비교한 결과가 나오면 넣는다. 출처는 `korean_name_source`(`standard` / `dictionary` / `llm`)에 남긴다.
+- 한국어 이름은 ① 국가표준식물목록 API(`standard`) → ② Wikidata(`dictionary`) → ③ Claude(`llm`) 순서로 고른다. 앞에서 찾으면 뒤는 쓰지 않고, 출처는 `korean_name_source`에 남긴다. 순서는 plantapi의 한국어 이름 비교 결과를 따랐다.
+- 설명, 빛, 주기, 과 한국어 이름은 Claude Sonnet 5.5(`claude-sonnet-5-5`, 추론 강도 `low`)가 만든다. 이름 조회와 동시에 시작하므로 종 하나에 3~4초 걸린다(실측 5종).
+- 표준 목록에는 옛 분류가 남아 있다(예: 산세베리아를 백합과로 둠). 그래서 과 학명이 Pl@ntNet과 같을 때만 표준 목록의 과 이름을 쓰고, 아니면 Claude의 번역을 쓴다. Claude의 번역이 "○○과" 모양이 아니면 과 학명을 그대로 넣는다.
+- 정해진 국명이 없는 종(주로 외국 원예종)은 Claude가 학명을 소리 나는 대로 옮긴 이름을 쓰고 출처는 `llm`이다(예: Calathea orbifolia → 칼라테아 오르비폴리아). 그래서 Claude가 이름을 아예 내지 못할 때만 `null`이고, 그 후보는 저장하지 않고 응답에서 빠진다.
+- Claude가 실패하거나 거절해도 `null`이다. 다른 후보는 그대로 나간다.
 - `scientific_name`, `genus`, `family`, `info_source`(`llm`), `character_id`는 채우지 않는다. `index.ts`와 DB 트리거가 넣는다.
-- 예외를 던지면 요청 전체가 `IDENTIFY_FAILED`다.
-- LLM API 키는 Edge Functions → Secrets에 두고 `Deno.env.get`으로 읽는다.
+- `DATA_GO_KR_KEY`가 없으면 표준 목록 단계를 건너뛴다. 개발계정은 하루 1,000회다. 국가표준식물목록은 공공누리 제4유형(상업적 이용 금지)이다.
 
 ## 한도
 
@@ -29,7 +30,7 @@
 ## 배포
 
 1. SQL Editor에서 `supabase/sql/identify.sql`을 실행한다. 결과의 `ready`가 `true`여야 한다.
-2. Edge Functions → Secrets에 `PLANTNET_API_KEY`를 넣는다. 저장소에는 올리지 않는다.
+2. Edge Functions → Secrets에 `PLANTNET_API_KEY`, `ANTHROPIC_API_KEY`, `DATA_GO_KR_KEY`를 넣는다. 저장소에는 올리지 않는다.
 3. `identify` 함수를 만들고 `index.ts`와 `new-species.ts`를 같은 이름으로 넣는다. **Verify JWT를 끈다**.
 
 Pl@ntNet 키는 URL에 들어가므로 요청 URL을 로그에 남기지 않는다.
