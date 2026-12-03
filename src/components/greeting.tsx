@@ -9,24 +9,29 @@ import { PORTRAITS } from '@/components/portraits';
 import { type GreetingLine, greetingLines } from '@/utils/greeting';
 
 // 화면 위에 대화창을 띄워 먼저 말을 건다. 누를 때마다 다음 말, 마지막에 닫힘. 앱을 켠 동안 한 번씩만 나옴.
-// plant: 들어오자마자 가진 캐릭터 중 하나가. mimir: 맨 아래층(샘)에 처음 내려갔을 때 날씨 당부와 의뢰를.
+// plant: 들어오자마자 가진 캐릭터 중 하나가. mimir: 미미르를 처음 눌렀을 때 날씨 당부와 의뢰를.
 // 화면 파일과 따로 두려고 대화창 모양(obj_textbox 300×270, 덮어 쓰는 칸)을 여기에도 둠.
 export function Greeting({ who }: { who: 'plant' | 'mimir' }) {
   const { width } = useWindowDimensions();
   const s = width / 360;
-  const [lines, setLines] = useState<GreetingLine[]>([]);
+  const [lines, setLines] = useState<GreetingLine[] | null>(null); // null = 읽는 중
 
   useEffect(() => {
     let alive = true;
     // 데이터를 못 읽으면 인사 없이 넘어감
     Promise.all([who === 'mimir' ? getWeather() : null, api.getCharacters(), api.getMyCharacterCollection(), api.getMyPlants()])
       .then((data) => alive && setLines(greetingLines(...data).filter((l) => (l.speaker === 'mimir') === (who === 'mimir'))))
-      .catch((e) => console.warn('인사말을 만들지 못함', e));
+      .catch((e) => {
+        console.warn('인사말을 만들지 못함', e);
+        if (alive) setLines([]);
+      });
     return () => {
       alive = false;
     };
   }, [who]);
 
+  // 눌러서 부른 미미르는 읽는 동안 다른 누름을 막아 대화창이 겹치지 않게 함. 들어올 때의 인사는 막지 않음
+  if (!lines) return who === 'mimir' ? <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} /> : null;
   if (!lines[0]) return null;
   const portrait = PORTRAITS[lines[0].speaker ?? ''];
   const box = (x: number, y: number, w: number, h: number) =>

@@ -244,6 +244,7 @@ export default function WorldScreen() {
   };
   const [plantMenu, setPlantMenu] = useState<'closed' | 'open' | 'deleting'>('closed'); // 반려식물 진단 박스. deleting = 삭제 확인 중
   const [settings, setSettings] = useState(false); // 설정 깃발로 연 창
+  const [askedMimir, setAskedMimir] = useState(false); // 미미르를 처음 눌러 날씨·의뢰를 들었는지
   const [detail, setDetail] = useState<{ name: string; desc: string; char?: number } | null>(null); // 비석에서 연 상세
 
   useEffect(() => {
@@ -261,7 +262,6 @@ export default function WorldScreen() {
   };
   const free = step === 'idle' && !detail && !picking && !talk && !settings && plantMenu === 'closed'; // 떠 있는 창이 없어 화면을 움직일 수 있음
   // 지하철처럼: 살짝 튕기거나 조금만 끌어도 옆 역으로, 아니면 제자리. 한 번에 한 역만.
-  const [metMimir, setMetMimir] = useState(false); // 손으로 밀어 샘에 내려간 적이 있는지
   const pan = usePanGesture({
     enabled: free,
     activeOffsetY: [-10, 10],
@@ -287,11 +287,7 @@ export default function WorldScreen() {
       const from = stops.reduce((a, y, k) => (Math.abs(y - start.value) < Math.abs(stops[a] - start.value) ? k : a), 0); // 가장 가까운 역
       const i = Math.min(Math.max(from + dir, 0), stops.length - 1);
       // out(quad): 감속 꼬리가 짧아 끝에 질질 끌지 않음
-      // 손으로 밀어 샘(맨 아래층)에 닿으면 미미르가 말을 건다. 식별·검진 때 코드가 옮기는 것은 해당 없음
-      pos.value = withTiming(stops[i], { duration: SETTLE_MS, easing: Easing.out(Easing.quad) }, (finished) => {
-        'worklet';
-        if (finished && i === stops.length - 1 && from !== i) scheduleOnRN(setMetMimir, true);
-      });
+      pos.value = withTiming(stops[i], { duration: SETTLE_MS, easing: Easing.out(Easing.quad) });
     },
   });
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -pos.value * s }] }));
@@ -543,7 +539,8 @@ export default function WorldScreen() {
           {/* 샘: 미미르는 bg_master에 그려져 있음. 누르면 한마디 */}
           <Pressable
             style={box(70, 7960, 220, 330)}
-            onPress={tap(() => setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }))}
+            // 처음 누르면 날씨 당부와 오늘의 의뢰, 그다음부터는 한마디
+            onPress={tap(() => (askedMimir ? setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }) : setAskedMimir(true)))}
             disabled={!free}
             accessibilityRole="button"
             accessibilityLabel="미미르"
@@ -676,7 +673,7 @@ export default function WorldScreen() {
           </Animated.View>
         </View>
       </Modal>
-      {metMimir && <Greeting who="mimir" />}
+      {askedMimir && <Greeting who="mimir" />}
     </View>
   );
 }
