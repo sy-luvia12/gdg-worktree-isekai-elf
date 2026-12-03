@@ -24,6 +24,18 @@ REACT_NATIVE_PACKAGER_HOSTNAME="$(scutil --get LocalHostName).local" npx expo st
 
 Supabase 는 로그인 뒤 돌아갈 주소가 `192.168.x.x` 같은 IP 면 Redirect URLs 에 `exp://**` 가 있어도 받지 않고 Site URL 로 보낸다. 그러면 iOS 에 "주소가 유효하지 않기 때문에 열 수 없습니다"가 뜬다.
 
+## 알림
+
+`push.ts`가 로그인 뒤 알림 권한을 묻고 기기를 등록한다(N-1). 보내는 쪽은 서버 함수 `send-reminders`(매일 09:00 KST).
+
+등록하려면 Expo 프로젝트 ID 가 필요하다. expo.dev 에서 프로젝트를 만들고 ID 를 `.env.local`에 넣는다. 없으면 알림만 건너뛰고 앱은 그대로 동작한다.
+
+```
+EXPO_PUBLIC_EAS_PROJECT_ID=
+```
+
+안드로이드 Expo Go 는 푸시 알림을 지원하지 않아 등록하지 않는다(개발 빌드 필요).
+
 ## 화면별로 쓰는 API
 
 | 화면 | 하는 일 | API |
@@ -50,4 +62,5 @@ Supabase 는 로그인 뒤 돌아갈 주소가 `192.168.x.x` 같은 IP 면 Redir
 
 - I-1 후보 고르는 화면이 없어 1순위를 자동 선택함.
 - U-1 별명 입력 화면이 없어 종 이름을 별명으로 넣음.
-- 로그아웃 버튼이 없음.
+- 로그아웃 버튼이 없음. 만들면 로그아웃 직전에 N-2(기기 해제)를 부른다.
+- 알림 켜기·끄기(N-3) 화면이 없고, 알림을 눌러도 식물함이 따로 열리지 않음.
