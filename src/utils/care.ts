@@ -7,7 +7,7 @@ export type CareKind = 'water' | 'nutrient' | 'repot';
 /** last·next 는 U-2(user_plant_status)의 칸 이름 */
 export const CARE = {
   water: {
-    label: '물 줬어',
+    label: '물',
     last: 'last_watered_at',
     next: 'next_water_on',
     thanks: '고맙네, 시원하군.',
