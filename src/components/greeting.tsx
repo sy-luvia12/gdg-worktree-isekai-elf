@@ -39,7 +39,7 @@ export function Greeting() {
         />
       )}
       <DialogBox s={s} id={`${lines[0].title}|${lines[0].body}`} title={lines[0].title}>
-        <Text style={styles.body}>{`${lines[0].body}\n\n(눌러서 ${lines.length > 1 ? '계속' : '닫기'})`}</Text>
+        <Text style={styles.body}>{lines[0].body}</Text>
       </DialogBox>
     </Pressable>
   );
