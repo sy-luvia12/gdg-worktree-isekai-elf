@@ -15,7 +15,7 @@ security invoker
 set search_path = ''
 as $$
   with due as (
-    select p.user_id, s.user_plant_id, k.kind, k.due_on
+    select p.user_id, s.user_plant_id, p.nickname, k.kind, k.due_on
     from public.user_plant_status s
     join public.user_plants p on p.id = s.user_plant_id
     join public.profiles pr on pr.id = p.user_id
@@ -38,19 +38,27 @@ as $$
     insert into public.reminder_logs (user_plant_id, kind, due_on, sent_at)
     select user_plant_id, kind, due_on, now() from due
     on conflict do nothing
-    returning user_plant_id
+    returning user_plant_id, kind
+  ),
+  per_plant as (
+    select d.user_id, d.user_plant_id, d.nickname, jsonb_agg(c.kind order by c.kind) as kinds
+    from claimed c
+    join due d on d.user_plant_id = c.user_plant_id and d.kind = c.kind
+    group by d.user_id, d.user_plant_id, d.nickname
   ),
   per_user as (
-    select d.user_id, jsonb_agg(distinct c.user_plant_id) as user_plant_ids
-    from claimed c
-    join due d on d.user_plant_id = c.user_plant_id
-    group by d.user_id
+    select user_id,
+      jsonb_agg(user_plant_id order by nickname, user_plant_id) as user_plant_ids,
+      jsonb_agg(jsonb_build_object('nickname', nickname, 'kinds', kinds) order by nickname, user_plant_id) as plants
+    from per_plant
+    group by user_id
   )
   select jsonb_build_object(
     'due_on', p_today,
     'users', coalesce(jsonb_agg(jsonb_build_object(
       'user_id', u.user_id,
       'user_plant_ids', u.user_plant_ids,
+      'plants', u.plants,
       'tokens', (select jsonb_agg(t.token) from public.push_tokens t where t.user_id = u.user_id)
     )), '[]'::jsonb)
   )

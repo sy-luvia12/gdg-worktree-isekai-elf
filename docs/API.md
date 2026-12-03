@@ -793,7 +793,7 @@ H-3 응답:
 
 - 매일 09:00 KST에 `pg_cron`이 `POST /functions/v1/send-reminders`를 호출한다. `x-cron-secret` 헤더가 secrets의 `CRON_SECRET`과 같아야 한다. 아니면 `401`이다.
 - 대상: `notify_enabled = true`이고 등록한 기기가 있으며, `next_water_on`·`next_nutrient_on`·`next_repot_on` 중 하나가 오늘(KST)인 반려식물이 있는 사용자. 지난 날짜는 다시 보내지 않는다.
-- 사용자당 하루 한 건이다. 문구는 "오늘 돌봐 줄 식물이 2개 있어요" 형식이고, 푸시 `data`에 `user_plant_ids`를 담는다. 알림을 누르면 앱이 식물함을 연다.
+- 사용자당 하루 한 건이다. 제목은 "미미르"다. 문구는 하게체이며 한 그루면 "'몬'에게 물을 줄 때일세."처럼 별명과 할 일을, 여러 그루면 "'몬' 외 1그루가 자네를 기다리네." 형식이고, 푸시 `data`에 `user_plant_ids`를 담는다. 알림을 누르면 앱이 식물함을 연다.
 - DB 함수 `claim_due_reminders`(서버 전용)가 대상을 고르면서 `reminder_logs`에 먼저 적는다.
 - 한 기기에도 보내지 못한 사용자는 기록을 지운다. 다시 실행하면 보낸다.
 - 발송 응답이 `DeviceNotRegistered`인 토큰은 `push_tokens`에서 지운다. receipt는 조회하지 않는다.
