@@ -751,12 +751,12 @@ function CareBox({ s, name, checkup, care, onCare }: { s: number; name: string; 
           <Text style={styles.title} numberOfLines={1}>{CARE[kind].label}</Text>
         </Pressable>
       ))}
-      <View style={[area(55, 124, 251, 76), styles.center, { gap: 2 * s }]}>
-        <Text style={styles.title}>최근 진료</Text>
+      <View style={[area(55, 124, 251, 76), styles.center, { gap: 5 * s }]}>
+        <Text style={styles.careHead}>최근 진료</Text>
         <Text style={styles.careText} numberOfLines={2}>{checkup}</Text>
       </View>
-      <View style={[area(55, 228, 251, 84), styles.center, { gap: 2 * s }]}>
-        <Text style={styles.title}>기본 관리 정보</Text>
+      <View style={[area(55, 228, 251, 84), styles.center, { gap: 5 * s }]}>
+        <Text style={styles.careHead}>기본 관리 정보</Text>
         <Text style={styles.careText} numberOfLines={3}>{care}</Text>
       </View>
     </View>
@@ -775,6 +775,7 @@ const styles = StyleSheet.create({
   detailChar: { position: 'absolute', alignSelf: 'center' }, // 대사창(bottom 32, 높이 270) 바로 위
   careBox: { position: 'absolute', left: '50%', bottom: 32 }, // 대화창과 같은 바닥 높이
   center: { alignItems: 'center', justifyContent: 'center' },
+  careHead: { color: '#fff', fontSize: 18, fontWeight: '700' },
   careText: { color: '#fff', fontSize: 15, lineHeight: 20, textAlign: 'center' }, // 아래 판이 낮아 body보다 줄 간격만 좁힘
   title: { color: '#fff', fontSize: 16 },
   body: { color: '#fff', fontSize: 15, lineHeight: 22, textAlign: 'center' },
