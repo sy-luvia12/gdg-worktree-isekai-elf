@@ -12,7 +12,6 @@ import { scheduleOnRN } from 'react-native-worklets';
 import * as api from '@/api';
 import type { Character } from '@/api';
 import { DialogBox } from '@/components/dialog-box';
-import { PlateButton } from '@/components/plate-button';
 import { Settings } from '@/components/settings';
 import { type LightNode, TreeLight } from '@/components/tree-light';
 import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
@@ -31,6 +30,7 @@ const img = {
   addFlag: require('@/assets/images/dummy/object/obj_addflag.png'),
   backBtn: require('@/assets/images/dummy/object/obj_backbtn.png'),
   careBtn: require('@/assets/images/dummy/object/obj_carebtn.png'),
+  careBox: require('@/assets/images/dummy/object/obj_carebox.png'), // 360×360 반려식물 진단 박스
   flashBtn: require('@/assets/images/dummy/object/obj_flashbtn.png'),
   deleteBtn: require('@/assets/images/dummy/object/obj_deletebtn.png'),
   selectBox: require('@/assets/images/dummy/object/obj_selectbox.png'),
@@ -595,14 +595,7 @@ export default function WorldScreen() {
                 body={'정말 떠나보내겠는가?\n돌봄·검진 기록도 함께 지워진다네.\n\n(삭제 깃발을 한 번 더 누르면 삭제,\n다른 곳을 누르면 취소)'}
               />
             ) : (
-              <>
-                <CareBox s={s} name={myPlant.nickname} checkup={myPlant.checkup} care={myPlant.care} />
-                <View style={[styles.careRow, { bottom: 32 + 278 * s, width: 300 * s, marginLeft: -150 * s, gap: 6 * s }]}>
-                  {(Object.keys(CARE) as CareKind[]).map((kind) => (
-                    <PlateButton key={kind} s={s} label={CARE[kind].label} style={styles.careBtn} onPress={() => onCare(kind)} />
-                  ))}
-                </View>
-              </>
+              <CareBox s={s} name={myPlant.nickname} checkup={myPlant.checkup} care={myPlant.care} onCare={onCare} />
             )}
           </Animated.View>
           {banner(22, -8, img.careBtn, '검진', () => {
@@ -736,15 +729,37 @@ function TextBox({ s, title, body }: { s: number; title: string; body: string })
   );
 }
 
-// 반려식물 진단 박스: 대화창과 같은 상자에 최근 진료와 기본 관리 정보를 나눠 씀
-function CareBox({ s, name, checkup, care }: { s: number; name: string; checkup: string; care: string }) {
+// 반려식물 진단 박스(obj_carebox.png 360×360). 위 탭에 이름, 윗판의 틀 세 칸에 돌봄 버튼, 그 아래 빈 곳에 최근 진료,
+// 가름선 아래 판에 기본 관리 정보. 칸 좌표는 그림의 px 라 그림이 바뀌면 여기 숫자만 맞춤.
+const CARE_SLOTS_X = [56, 140, 224]; // 틀 바깥 왼쪽. 틀은 81×40, 위 83
+function CareBox({ s, name, checkup, care, onCare }: { s: number; name: string; checkup: string; care: string; onCare: (kind: CareKind) => void }) {
+  const area = (x: number, y: number, w: number, h: number) =>
+    ({ position: 'absolute', left: x * s, top: y * s, width: w * s, height: h * s }) as const;
   return (
-    <DialogBox s={s} id={name} title={name} bodyStyle={{ gap: 4 * s }}>
-      <Text style={styles.title}>최근 진료</Text>
-      <Text style={styles.body} numberOfLines={2}>{checkup}</Text>
-      <Text style={[styles.title, { marginTop: 10 * s }]}>기본 관리 정보</Text>
-      <Text style={styles.body} numberOfLines={3}>{care}</Text>
-    </DialogBox>
+    <View style={[styles.careBox, { width: 360 * s, height: 360 * s, marginLeft: -180 * s }]}>
+      <Image source={img.careBox} style={StyleSheet.absoluteFill} />
+      <View style={[area(80, 24, 201, 34), styles.center]}>
+        <Text style={styles.title} numberOfLines={1}>{name}</Text>
+      </View>
+      {(Object.keys(CARE) as CareKind[]).map((kind, i) => (
+        <Pressable
+          key={kind}
+          style={({ pressed }) => [area(CARE_SLOTS_X[i], 83, 81, 40), styles.center, pressed && styles.shrink]}
+          onPress={() => onCare(kind)}
+          accessibilityRole="button"
+        >
+          <Text style={styles.title} numberOfLines={1}>{CARE[kind].label}</Text>
+        </Pressable>
+      ))}
+      <View style={[area(55, 124, 251, 76), styles.center, { gap: 2 * s }]}>
+        <Text style={styles.title}>최근 진료</Text>
+        <Text style={styles.careText} numberOfLines={2}>{checkup}</Text>
+      </View>
+      <View style={[area(55, 228, 251, 84), styles.center, { gap: 2 * s }]}>
+        <Text style={styles.title}>기본 관리 정보</Text>
+        <Text style={styles.careText} numberOfLines={3}>{care}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -758,8 +773,9 @@ const styles = StyleSheet.create({
   dim: { backgroundColor: 'rgba(0,0,0,0.5)' },
   flag: { transformOrigin: 'left bottom' },
   detailChar: { position: 'absolute', alignSelf: 'center' }, // 대사창(bottom 32, 높이 270) 바로 위
-  careRow: { position: 'absolute', left: '50%', flexDirection: 'row' },
-  careBtn: { flex: 1 },
+  careBox: { position: 'absolute', left: '50%', bottom: 32 }, // 대화창과 같은 바닥 높이
+  center: { alignItems: 'center', justifyContent: 'center' },
+  careText: { color: '#fff', fontSize: 15, lineHeight: 20, textAlign: 'center' }, // 아래 판이 낮아 body보다 줄 간격만 좁힘
   title: { color: '#fff', fontSize: 16 },
   body: { color: '#fff', fontSize: 15, lineHeight: 22, textAlign: 'center' },
   camBg: { flex: 1, backgroundColor: '#fff' }, // bg_camera 바탕색. 세로로 긴 화면에서 아래 빈 곳 채움
