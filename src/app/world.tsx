@@ -12,12 +12,13 @@ import { scheduleOnRN } from 'react-native-worklets';
 import * as api from '@/api';
 import type { Character } from '@/api';
 import { DialogBox } from '@/components/dialog-box';
+import { PORTRAITS } from '@/components/portraits';
 import { Settings } from '@/components/settings';
 import { TreeLiquid } from '@/components/tree-liquid';
 import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
 import { CLIMB_HOLD_MS, climbPath } from '@/utils/climb';
 import { drainTotal, fillDuration, type Hole } from '@/utils/liquid';
-import { mimirLine } from '@/utils/mimir-line';
+import { againLine, mimirLine, unlockLine } from '@/utils/mimir-line';
 import { displayName } from '@/utils/names';
 import { MIMIR_TALK, pickTalk } from '@/utils/talk';
 
@@ -236,7 +237,7 @@ export default function WorldScreen() {
   // 홈 메인 캐릭터. ponytail: 저장할 API 칸이 없어 메모리에만(src/api/README.md 'API에 없는 값' 참고).
   const [mainChar, setMainChar] = useState('c413');
   const [picking, setPicking] = useState(false); // 메인 캐릭터 고르는 중
-  const [talk, setTalk] = useState<{ title: string; body: string } | null>(null); // 눌러서 듣는 말
+  const [talk, setTalk] = useState<{ title: string; body: string; speaker?: string } | null>(null); // 눌러서 듣는 말. speaker 가 있으면 화면을 어둡게 하고 그 캐릭터를 띄움
   const [lastTalk, setLastTalk] = useState<string | null>(null); // 같은 말이 잇달아 나오지 않게
   const nextTalk = (from: string[]) => {
     const line = pickTalk(from, lastTalk);
@@ -395,10 +396,10 @@ export default function WorldScreen() {
           ? []
           : saved.is_new_character
             ? [
-                { title: '새 캐릭터 해금!', body: '자네와는 처음 만나는 아이로군. 반갑게 맞아 주게.' },
+                { title: '새 캐릭터 해금!', body: unlockLine(ch.id) },
                 { title: displayName(ch), body: ch.description },
               ]
-            : [{ title: '미미르', body: '이미 비석에 새겨 둔 가문이로군. 다시 만나니 반갑네.' }]),
+            : [{ title: '미미르', body: againLine(ch.id) }]),
       ]);
       setCollected(await fetchCollected());
       if (mode === 'register') await loadPlants();
@@ -457,10 +458,10 @@ export default function WorldScreen() {
   const caring = useRef(false); // 연달아 눌러 두 번 기록되지 않게
   const onCare = async (kind: CareKind) => {
     if (!myPlant || caring.current) return;
-    const { id, nickname } = myPlant;
+    const { id, nickname, character_id } = myPlant;
     const say = (body: string) => {
       setPlantMenu('closed');
-      setTalk({ title: nickname, body });
+      setTalk({ title: nickname, body, speaker: character_id ?? undefined });
     };
     if (doneToday(myPlant[CARE[kind].last])) return say(CARE[kind].again);
     caring.current = true;
@@ -586,7 +587,15 @@ export default function WorldScreen() {
         </Pressable>
       )}
       {talk && (
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setTalk(null)}>
+        <Pressable style={[StyleSheet.absoluteFill, talk.speaker && styles.talkDim]} onPress={() => setTalk(null)}>
+          {/* 첫 화면 인사처럼 캐릭터가 대화창 왼쪽 위에 서서 말함 */}
+          {talk.speaker && PORTRAITS[talk.speaker] && (
+            <Image
+              source={PORTRAITS[talk.speaker]}
+              contentFit="contain"
+              style={[styles.portrait, { width: 180 * s, height: 180 * s, bottom: 32 + 225 * s, marginLeft: -170 * s }]}
+            />
+          )}
           <TextBox s={s} title={talk.title} body={talk.body} />
         </Pressable>
       )}
@@ -796,6 +805,8 @@ const styles = StyleSheet.create({
   detailChar: { position: 'absolute', alignSelf: 'center' }, // 대사창(bottom 32, 높이 270) 바로 위
   careBox: { position: 'absolute', left: '50%', bottom: 32 }, // 대화창과 같은 바닥 높이
   center: { alignItems: 'center', justifyContent: 'center' },
+  talkDim: { backgroundColor: 'rgba(0,0,0,0.65)' }, // 첫 화면 인사와 같은 어둡기
+  portrait: { position: 'absolute', left: '50%' },
   careHead: { color: '#fff', fontSize: 18, fontWeight: '700' },
   careText: { color: '#fff', fontSize: 15, lineHeight: 20, textAlign: 'center' }, // 아래 판이 낮아 body보다 줄 간격만 좁힘
   title: { color: '#fff', fontSize: 16 },
