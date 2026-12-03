@@ -14,9 +14,10 @@ import type { Character } from '@/api';
 import { DialogBox } from '@/components/dialog-box';
 import { PORTRAITS } from '@/components/portraits';
 import { Settings } from '@/components/settings';
-import { type LightNode, TreeLight } from '@/components/tree-light';
+import { TreeLiquid } from '@/components/tree-liquid';
 import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
-import { CLIMB_HOLD_MS, CLIMB_STEP_MS, climbPath } from '@/utils/climb';
+import { CLIMB_HOLD_MS, climbPath } from '@/utils/climb';
+import { drainTotal, fillDuration, type Hole } from '@/utils/liquid';
 import { againLine, mimirLine, unlockLine } from '@/utils/mimir-line';
 import { displayName } from '@/utils/names';
 import { MIMIR_TALK, pickTalk } from '@/utils/talk';
@@ -220,8 +221,9 @@ export default function WorldScreen() {
   // collect = 하층부 + 깃발(식물 수집), register = 상층부 + 깃발(반려 식물 등록), checkup = 상층부 내 식물 건강검진
   const [mode, setMode] = useState<Mode>('collect');
   const [lines, setLines] = useState<Line[]>([]); // 결과 대사, 탭할 때마다 다음 줄
-  const [climb, setClimb] = useState<LightNode[] | null>(null); // 새 식물류를 만났을 때 빛이 타고 오르는 노드들. 끝나면 null
-  const [unlocked, setUnlocked] = useState(false); // 이번 결과가 새 식물류 해금인지(비석을 계속 어둡게)
+  const [liquid, setLiquid] = useState<Hole[] | null>(null); // 새 식물류를 만났을 때 물이 비쳐 보이는 노드 구멍들. 다 빠지면 null
+  const [filling, setFilling] = useState(false); // 차오르는 동안은 대화창을 숨김
+  const [draining, setDraining] = useState(false); // 설명이 끝나고 빠지는 중
   const [result, setResult] = useState<string | null>(null); // 방금 찾은 식물류 id (비석에 크게 표시)
   const [characters, setCharacters] = useState<Character[]>([]); // C-1
   const [collected, setCollected] = useState<string[]>([]); // C-2a 모은 식물류 id
@@ -301,13 +303,19 @@ export default function WorldScreen() {
   });
   // 설정 깃발: 배너 뒤에 매달림. 배너보다 늦게 내려오고 빨리 올라가서(제곱 곡선 + 짧은 거리) 출렁이는 느낌
   const SET_HIDE = 290; // 다 올리면 배너 뒤로 숨는 거리(디자인 px)
+  const flagAway = useSharedValue(0); // 1이면 비석에 물이 차는 동안이라 깃발을 끝까지 올림
   const settingFlag = useAnimatedStyle(() => {
     const ds = stops.map((y) => Math.abs(pos.value - y));
     const i = ds.indexOf(Math.min(...ds));
     const base = CURTAIN_UP[i]; // 상층부는 배너가 없어 깃발 끝만 짧게 보임
-    const t = Math.min(ds[i] / (H / 3), 1) ** 0.5;
+    const t = Math.max(Math.min(ds[i] / (H / 3), 1) ** 0.5, flagAway.value);
     return { transform: [{ translateY: -(base + (SET_HIDE - base) * t) * s }] };
   });
+  const away = step === 'analyzing' || step === 'result' || !!liquid;
+  useEffect(() => {
+    // 식별 결과(미미르가 말하는 동안)와 물이 차고 빠지는 동안은 깃발을 끝까지 올림
+    flagAway.value = withTiming(away ? 1 : 0, { duration: 600 });
+  }, [away, flagAway]); // away 가 바뀔 때만. 단계가 바뀌어도 계속 올라가 있으면 다시 움직이지 않음
 
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
@@ -398,16 +406,23 @@ export default function WorldScreen() {
       setStep('result');
       goTo(Y.stone);
       if (saved.is_new_character && ch) {
-        setUnlocked(true);
-        // 비석까지 미끄러진 뒤(SLIDE_MS) 뿌리부터 밝히고, 다 오른 다음에 미미르가 말함
-        const nodes = climbPath(characters, ch.id).flatMap((id) => {
+        // 비석까지 미끄러진 뒤(SLIDE_MS) 뿌리부터 채우고, 다 오른 다음에 미미르가 말함
+        const path = climbPath(characters, ch.id);
+        const onPath = path.flatMap((id) => {
           const icon: { x: number; y: number; size?: number } | undefined =
             PARENT_ICONS.find((p) => p.id === id) ?? CHILD_ICONS.find((c) => c.id === id);
           // 얼굴 배지(식물류)는 지름 24
-          return icon ? [{ x: STONE.x + icon.x, y: STONE.y + icon.y, size: icon.size ?? 24 }] : [];
+          return icon ? [{ x: icon.x, y: icon.y, size: icon.size ?? 24 }] : [];
         });
-        setClimb(nodes);
-        setTimeout(() => setClimb(null), SLIDE_MS + nodes.length * CLIMB_STEP_MS + CLIMB_HOLD_MS);
+        // 길이 곧게 지나가는 줄기 위의 다른 원(진정쌍떡잎으로 가는 길의 초기 분화군 등)도 물이 덮고 지나감
+        const passed = PARENT_ICONS.filter((p) => !path.includes(p.id) && onPath.some((a, i) => {
+          const b = onPath[i + 1];
+          return b && Math.abs(a.x - p.x) < 3 && Math.abs(b.x - p.x) < 3 && p.y < a.y && p.y > b.y;
+        }));
+        const nodes = [...passed, ...onPath].map((n) => ({ x: STONE.x + n.x, y: STONE.y + n.y, size: n.size }));
+        setLiquid(nodes);
+        setFilling(true);
+        setTimeout(() => setFilling(false), SLIDE_MS + fillDuration(nodes) + CLIMB_HOLD_MS);
       }
     } catch (e) {
       // Edge Function 에러 message 는 화면 문구라 그대로 보여줌
@@ -416,12 +431,21 @@ export default function WorldScreen() {
     }
   };
 
-  const onNext = () => {
-    if (lines.length > 1) return setLines(lines.slice(1));
+  const finishResult = () => {
     setStep('idle');
     setResult(null);
-    setUnlocked(false);
+    setLiquid(null);
+    setDraining(false);
     goTo(mode === 'collect' ? Y.home : Y.top);
+  };
+
+  const onNext = () => {
+    if (lines.length > 1) return setLines(lines.slice(1));
+    if (!liquid) return finishResult();
+    // 마지막 설명을 닫으면 액체가 다 빠지는 것을 보여 준 뒤 돌아감
+    setLines([]);
+    setDraining(true);
+    setTimeout(finishResult, drainTotal(liquid) + 150);
   };
 
   const openCamera = (m: Mode) => {
@@ -522,11 +546,9 @@ export default function WorldScreen() {
               {collected.includes(c.id) && <Image source={c.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
-          {climb && <TreeLight s={s} nodes={climb} delay={SLIDE_MS} shade={{ top: Y.stone, height: H + 100 }} />}
-          {/* 해금 대사 동안은 빛 연출의 어두운 바탕을 이어 감 */}
-          {step === 'result' && !climb && unlocked && <View pointerEvents="none" style={[box(0, Y.stone, W, H + 100), styles.unlockShade]} />}
+          {liquid && <TreeLiquid s={s} holes={liquid} delay={SLIDE_MS} draining={draining} shade={{ top: Y.stone, height: H + 100 }} />}
           {/* 작게 시작해 커지며 나타남. 새 식물류는 미미르의 첫 말(가문) 다음, "처음 만나는 아이"에서 등장 */}
-          {step === 'result' && !climb && result && (!unlocked || lines.length < 3) && (
+          {step === 'result' && !filling && !draining && result && (!liquid || lines.length < 3) && (
             <Animated.View pointerEvents="none" entering={ZoomIn.duration(800)} style={box(STONE.x + 110, STONE.y + 230, 160, 160)}>
               <Image source={CHAR_IMG[result]} style={StyleSheet.absoluteFill} />
             </Animated.View>
@@ -559,7 +581,7 @@ export default function WorldScreen() {
       {step === 'analyzing' && (
         <TextBox s={s} title="미미르" body="흠... 어떤 아이인지 살펴보는 중이네." />
       )}
-      {step === 'result' && !climb && lines[0] && (
+      {step === 'result' && !filling && lines[0] && (
         <Pressable style={StyleSheet.absoluteFill} onPress={onNext}>
           <TextBox s={s} title={lines[0].title} body={lines[0].body} />
         </Pressable>
@@ -777,7 +799,6 @@ const styles = StyleSheet.create({
   shrink: { transform: [{ scale: 0.9 }] },
   sink: { transform: [{ translateY: 8 }] },
   plant: { position: 'absolute' },
-  unlockShade: { backgroundColor: 'rgba(24, 14, 8, 0.48)' }, // components/tree-light 의 바탕과 같은 색
   page: { flex: 1, overflow: 'hidden' },
   dim: { backgroundColor: 'rgba(0,0,0,0.5)' },
   flag: { transformOrigin: 'left bottom' },
