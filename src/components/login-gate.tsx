@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { signInWithGoogle } from '@/api/auth';
 import { registerPushDevice } from '@/api/push';
 import { supabase } from '@/api/supabase';
+import { Greeting } from '@/components/greeting';
 import { StartScreen } from '@/components/start-screen';
 
 // 앱을 켜면 시작 화면부터. 버튼을 눌렀고 로그인돼 있어야 안쪽 화면을 그림(서버가 로그인한 사람의 데이터만 돌려주기 때문).
@@ -24,7 +25,14 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }, [userId]);
 
   if (session === undefined) return null;
-  if (session && entered) return children;
+  if (session && entered) {
+    return (
+      <>
+        {children}
+        <Greeting key={session.user.id} />
+      </>
+    );
+  }
 
   const onPress = async () => {
     setEntered(true);

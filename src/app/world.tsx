@@ -6,12 +6,18 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, type PressableStateCallbackType, type StyleProp, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeInDown, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import * as api from '@/api';
 import type { Character } from '@/api';
+import { PlateButton } from '@/components/plate-button';
+import { Settings } from '@/components/settings';
+import { type LightNode, TreeLight } from '@/components/tree-light';
+import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
+import { CLIMB_HOLD_MS, CLIMB_STEP_MS, climbPath } from '@/utils/climb';
 import { mimirLine } from '@/utils/mimir-line';
+import { MIMIR_TALK, pickTalk } from '@/utils/talk';
 
 // 모든 좌표는 디자인 기준(가로 360, 섹션 하나 세로 800) 픽셀. 화면 폭에 맞춰 scale 곱함.
 const W = 360;
@@ -144,13 +150,16 @@ const fetchMyPlants = async () => {
       id: pl.user_plant_id,
       nickname: pl.nickname,
       character_id: detail.plant_species?.character_id ?? null,
+      last_watered_at: pl.last_watered_at,
+      last_nutrient_at: pl.last_nutrient_at,
+      last_repot_at: pl.last_repot_at,
       checkup: pl.latest_health_summary ?? '아직 진료 기록이 없네.',
       care: [detail.plant_species?.light, days].filter(Boolean).join('\n'),
     };
   }));
 };
 // 나무 위 자리(왼쪽 위 좌표). ponytail: 7그루째부터는 앞자리와 조금 어긋나게 겹침. 더 많이 두려면 자리 추가.
-const SPOTS = [[179, 313], [14, 300], [190, 150], [10, 140], [100, 5], [118, 455]];
+const SPOTS = [[179, 313], [14, 300], [190, 150], [10, 140], [100, 25], [118, 455]];
 const spotXY = (i: number) => {
   const shift = Math.floor(i / SPOTS.length) * 24;
   const [x, y] = SPOTS[i % SPOTS.length];
@@ -210,6 +219,8 @@ export default function WorldScreen() {
   // collect = 하층부 + 깃발(식물 수집), register = 상층부 + 깃발(반려 식물 등록), checkup = 상층부 내 식물 건강검진
   const [mode, setMode] = useState<Mode>('collect');
   const [lines, setLines] = useState<Line[]>([]); // 결과 대사, 탭할 때마다 다음 줄
+  const [climb, setClimb] = useState<LightNode[] | null>(null); // 새 식물류를 만났을 때 빛이 타고 오르는 노드들. 끝나면 null
+  const [unlocked, setUnlocked] = useState(false); // 이번 결과가 새 식물류 해금인지(비석을 계속 어둡게)
   const [result, setResult] = useState<string | null>(null); // 방금 찾은 식물류 id (비석에 크게 표시)
   const [characters, setCharacters] = useState<Character[]>([]); // C-1
   const [collected, setCollected] = useState<string[]>([]); // C-2a 모은 식물류 id
@@ -223,7 +234,15 @@ export default function WorldScreen() {
   // 홈 메인 캐릭터. ponytail: 저장할 API 칸이 없어 메모리에만(src/api/README.md 'API에 없는 값' 참고).
   const [mainChar, setMainChar] = useState('c413');
   const [picking, setPicking] = useState(false); // 메인 캐릭터 고르는 중
+  const [talk, setTalk] = useState<{ title: string; body: string } | null>(null); // 눌러서 듣는 말
+  const [lastTalk, setLastTalk] = useState<string | null>(null); // 같은 말이 잇달아 나오지 않게
+  const nextTalk = (from: string[]) => {
+    const line = pickTalk(from, lastTalk);
+    setLastTalk(line);
+    return line;
+  };
   const [plantMenu, setPlantMenu] = useState<'closed' | 'open' | 'deleting'>('closed'); // 반려식물 진단 박스. deleting = 삭제 확인 중
+  const [settings, setSettings] = useState(false); // 설정 깃발로 연 창
   const [detail, setDetail] = useState<{ name: string; desc: string; char?: number } | null>(null); // 비석에서 연 상세
 
   useEffect(() => {
@@ -239,7 +258,7 @@ export default function WorldScreen() {
   const goTo = (y: number) => {
     pos.value = withTiming(y, { duration: SLIDE_MS, easing: Easing.inOut(Easing.cubic) });
   };
-  const free = step === 'idle' && !detail && !picking && plantMenu === 'closed'; // 떠 있는 창이 없어 화면을 움직일 수 있음
+  const free = step === 'idle' && !detail && !picking && !talk && !settings && plantMenu === 'closed'; // 떠 있는 창이 없어 화면을 움직일 수 있음
   // 지하철처럼: 살짝 튕기거나 조금만 끌어도 옆 역으로, 아니면 제자리. 한 번에 한 역만.
   const pan = usePanGesture({
     enabled: free,
@@ -368,15 +387,27 @@ export default function WorldScreen() {
           ? []
           : saved.is_new_character
             ? [
-                { title: '새 캐릭터 해금!', body: `처음 만나는 아이로군. <${ch.name}> 가문일세. 어떤 아이인지 들려주겠네.` },
+                { title: '새 캐릭터 해금!', body: '자네와는 처음 만나는 아이로군. 반갑게 맞아 주게.' },
                 { title: ch.name, body: ch.description },
               ]
-            : [{ title: '미미르', body: `<${ch.name}> 가문은 이미 비석에 새겨 두었지. 다시 만나니 반갑군.` }]),
+            : [{ title: '미미르', body: '이미 비석에 새겨 둔 가문이로군. 다시 만나니 반갑네.' }]),
       ]);
       setCollected(await fetchCollected());
       if (mode === 'register') await loadPlants();
       setStep('result');
       goTo(Y.stone);
+      if (saved.is_new_character && ch) {
+        setUnlocked(true);
+        // 비석까지 미끄러진 뒤(SLIDE_MS) 뿌리부터 밝히고, 다 오른 다음에 미미르가 말함
+        const nodes = climbPath(characters, ch.id).flatMap((id) => {
+          const icon: { x: number; y: number; size?: number } | undefined =
+            PARENT_ICONS.find((p) => p.id === id) ?? CHILD_ICONS.find((c) => c.id === id);
+          // 얼굴 배지(식물류)는 지름 24
+          return icon ? [{ x: STONE.x + icon.x, y: STONE.y + icon.y, size: icon.size ?? 24 }] : [];
+        });
+        setClimb(nodes);
+        setTimeout(() => setClimb(null), SLIDE_MS + nodes.length * CLIMB_STEP_MS + CLIMB_HOLD_MS);
+      }
     } catch (e) {
       // Edge Function 에러 message 는 화면 문구라 그대로 보여줌
       setLines([{ title: '미미르', body: e instanceof Error ? e.message : '문제가 생겼네. 다시 해 보게.' }]);
@@ -388,6 +419,7 @@ export default function WorldScreen() {
     if (lines.length > 1) return setLines(lines.slice(1));
     setStep('idle');
     setResult(null);
+    setUnlocked(false);
     goTo(mode === 'collect' ? Y.home : Y.top);
   };
 
@@ -396,6 +428,30 @@ export default function WorldScreen() {
     setEyeFixed(false);
     eyeX.value = -EYE_W;
     setStep('camera');
+  };
+
+  const caring = useRef(false); // 연달아 눌러 두 번 기록되지 않게
+  const onCare = async (kind: CareKind) => {
+    if (!myPlant || caring.current) return;
+    const { id, nickname } = myPlant;
+    const say = (body: string) => {
+      setPlantMenu('closed');
+      setTalk({ title: nickname, body });
+    };
+    if (doneToday(myPlant[CARE[kind].last])) return say(CARE[kind].again);
+    caring.current = true;
+    try {
+      await api.addCare(id, kind);
+      const list = await fetchMyPlants();
+      setPlants((prev) => seat(prev, list));
+      const next = (await api.getMyPlants()).find((p) => p.user_plant_id === id)?.[CARE[kind].next];
+      say(careThanks(kind, next ?? null));
+    } catch (e) {
+      setPlantMenu('closed');
+      setDetail({ name: '미미르', desc: e instanceof Error ? e.message : '문제가 생겼네. 다시 해 보게.' });
+    } finally {
+      caring.current = false;
+    }
   };
 
   const onDelete = async () => {
@@ -468,9 +524,24 @@ export default function WorldScreen() {
               {collected.includes(c.id) && <Image source={c.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
-          {step === 'result' && result && <Image source={CHAR_IMG[result]} style={box(STONE.x + 110, STONE.y + 230, 160, 160)} />}
+          {climb && <TreeLight s={s} nodes={climb} delay={SLIDE_MS} shade={{ top: Y.stone, height: H + 100 }} />}
+          {/* 해금 대사 동안은 빛 연출의 어두운 바탕을 이어 감 */}
+          {step === 'result' && !climb && unlocked && <View pointerEvents="none" style={[box(0, Y.stone, W, H + 100), styles.unlockShade]} />}
+          {/* 작게 시작해 커지며 나타남. 새 식물류는 미미르의 첫 말(가문) 다음, "처음 만나는 아이"에서 등장 */}
+          {step === 'result' && !climb && result && (!unlocked || lines.length < 3) && (
+            <Animated.View pointerEvents="none" entering={ZoomIn.duration(800)} style={box(STONE.x + 110, STONE.y + 230, 160, 160)}>
+              <Image source={CHAR_IMG[result]} style={StyleSheet.absoluteFill} />
+            </Animated.View>
+          )}
 
-          {/* 샘: 미미르는 bg_master에 그려져 있음 */}
+          {/* 샘: 미미르는 bg_master에 그려져 있음. 누르면 한마디 */}
+          <Pressable
+            style={box(70, 7960, 220, 330)}
+            onPress={tap(() => setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }))}
+            disabled={!free}
+            accessibilityRole="button"
+            accessibilityLabel="미미르"
+          />
         </Animated.View>
           {/* 까마귀 깃발: 상층부 = 반려 식물 등록, 홈 = 식물 수집 */}
           <Flag s={s} pos={pos} station={Y.top} y={513} free={free} onPress={() => openCamera('register')} />
@@ -478,8 +549,10 @@ export default function WorldScreen() {
         </View>
       </GestureDetector>
 
-      <Animated.View pointerEvents="none" style={[box(264, 40, 80, 250), settingFlag]}>
-        <Image source={img.settingBtn} style={StyleSheet.absoluteFill} />
+      <Animated.View style={[box(264, 40, 80, 250), settingFlag]}>
+        <Pressable style={sink(styles.fill)} onPress={() => setSettings(true)} disabled={!free} accessibilityRole="button" accessibilityLabel="설정">
+          <Image source={img.settingBtn} style={StyleSheet.absoluteFill} />
+        </Pressable>
       </Animated.View>
       <Animated.View pointerEvents="none" style={[box(0, 0, 360, 160), curtain]}>
         <Image source={img.top} style={StyleSheet.absoluteFill} />
@@ -488,9 +561,14 @@ export default function WorldScreen() {
       {step === 'analyzing' && (
         <TextBox s={s} title="미미르" body="흠... 어떤 아이인지 살펴보는 중이네." />
       )}
-      {step === 'result' && lines[0] && (
+      {step === 'result' && !climb && lines[0] && (
         <Pressable style={StyleSheet.absoluteFill} onPress={onNext}>
           <TextBox s={s} title={lines[0].title} body={`${lines[0].body}\n\n(눌러서 ${lines.length > 1 ? '계속' : '돌아가기'})`} />
+        </Pressable>
+      )}
+      {talk && (
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setTalk(null)}>
+          <TextBox s={s} title={talk.title} body={`${talk.body}\n\n(눌러서 닫기)`} />
         </Pressable>
       )}
       {picking && (
@@ -520,7 +598,14 @@ export default function WorldScreen() {
                 body={'정말 떠나보내겠는가?\n돌봄·검진 기록도 함께 지워진다네.\n\n(삭제 깃발을 한 번 더 누르면 삭제,\n다른 곳을 누르면 취소)'}
               />
             ) : (
-              <CareBox s={s} name={myPlant.nickname} checkup={myPlant.checkup} care={myPlant.care} />
+              <>
+                <CareBox s={s} name={myPlant.nickname} checkup={myPlant.checkup} care={myPlant.care} />
+                <View style={[styles.careRow, { bottom: 32 + 278 * s, width: 300 * s, marginLeft: -150 * s, gap: 6 * s }]}>
+                  {(Object.keys(CARE) as CareKind[]).map((kind) => (
+                    <PlateButton key={kind} s={s} label={CARE[kind].label} style={styles.careBtn} onPress={() => onCare(kind)} />
+                  ))}
+                </View>
+              </>
             )}
           </Animated.View>
           {banner(22, -8, img.careBtn, '검진', () => {
@@ -530,6 +615,7 @@ export default function WorldScreen() {
           {banner(258, -8, img.deleteBtn, '삭제', plantMenu === 'deleting' ? onDelete : () => setPlantMenu('deleting'), MENU_MS)}
         </Pressable>
       )}
+      {settings && <Settings onClose={() => setSettings(false)} />}
       {detail && (
         <Pressable style={[StyleSheet.absoluteFill, styles.dim]} onPress={() => setDetail(null)}>
           {detail.char && <Image source={detail.char} style={[styles.detailChar, { width: 220 * s, height: 220 * s, bottom: 32 + 262 * s }]} />}
@@ -649,7 +735,12 @@ function Flag({ s, pos, station, y, free, onPress }: { s: number; pos: SharedVal
 function TextBox({ s, title, body }: { s: number; title: string; body: string }) {
   const r = at(s);
   return (
-    <View style={[styles.dialog, { width: 300 * s, height: 270 * s, marginLeft: -150 * s }]}>
+    // 대사가 바뀔 때마다 상자가 살짝 올라오며 다시 나타나, 넘어간 것을 알 수 있게
+    <Animated.View
+      key={`${title}|${body}`}
+      entering={FadeInDown.duration(250)}
+      style={[styles.dialog, { width: 300 * s, height: 270 * s, marginLeft: -150 * s }]}
+    >
       <Image source={img.textBox} style={StyleSheet.absoluteFill} />
       <View style={[r(46, 18, 208, 30), styles.cover]}>
         <Text style={styles.title}>{title}</Text>
@@ -657,7 +748,7 @@ function TextBox({ s, title, body }: { s: number; title: string; body: string })
       <View style={[r(15, 71, 270, 177), styles.cover, { padding: 12 * s }]}>
         <Text style={styles.body}>{body}</Text>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -685,12 +776,15 @@ const styles = StyleSheet.create({
   shrink: { transform: [{ scale: 0.9 }] },
   sink: { transform: [{ translateY: 8 }] },
   plant: { position: 'absolute' },
+  unlockShade: { backgroundColor: 'rgba(24, 14, 8, 0.48)' }, // components/tree-light 의 바탕과 같은 색
   page: { flex: 1, overflow: 'hidden' },
   dim: { backgroundColor: 'rgba(0,0,0,0.5)' },
   flag: { transformOrigin: 'left bottom' },
   center: { alignItems: 'center', justifyContent: 'center' },
   detailChar: { position: 'absolute', alignSelf: 'center' }, // 대사창(bottom 32, 높이 270) 바로 위
   dialog: { position: 'absolute', left: '50%', bottom: 32 },
+  careRow: { position: 'absolute', left: '50%', flexDirection: 'row' },
+  careBtn: { flex: 1 },
   cover: { backgroundColor: '#777777', alignItems: 'center', justifyContent: 'center' },
   title: { color: '#fff', fontSize: 16 },
   body: { color: '#fff', fontSize: 15, lineHeight: 22, textAlign: 'center' },

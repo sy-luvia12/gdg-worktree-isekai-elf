@@ -96,6 +96,7 @@ export type UserPlantStatus = {
   next_repot_on: string | null;
   latest_health_status: HealthStatus | null;
   latest_health_summary: string | null;
+  character_id: string | null; // 엘프 그림. 종을 정하지 못한 식물은 null
 };
 export type UserPlantDetail = UserPlant & { plant_species: PlantSpecies | null };
 
@@ -190,6 +191,13 @@ export const getMyPlants = async () =>
 /** U-3 반려식물 상세 */
 export const getPlant = async (id: string) =>
   unwrap<UserPlantDetail>(await supabase.from('user_plants').select('*, plant_species(*)').eq('id', id).single(), LOAD_FAILED);
+
+/** L-1 돌봄 기록. 다음 날짜는 서버가 계산하므로 성공하면 U-2 를 다시 부름. */
+export const addCare = async (user_plant_id: string, kind: 'water' | 'nutrient' | 'repot'): Promise<void> => {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error('다시 로그인해야 하네.');
+  unwrap(await supabase.from('care_logs').insert({ user_id: data.session.user.id, user_plant_id, kind }), SAVE_FAILED);
+};
 
 /** U-5 반려식물 삭제(돌봄·검진 기록도 같이 지워지고 도감은 남음) */
 export const deletePlant = async (id: string): Promise<void> => {
