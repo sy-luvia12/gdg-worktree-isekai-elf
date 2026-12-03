@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { signInWithGoogle } from '@/api/auth';
+import { registerPushDevice } from '@/api/push';
 import { supabase } from '@/api/supabase';
 
 // 로그인해야 안쪽 화면을 그림. 서버가 로그인한 사람의 데이터만 돌려주기 때문.
@@ -16,6 +17,11 @@ export function LoginGate({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => data.subscription.unsubscribe();
   }, []);
+
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) registerPushDevice();
+  }, [userId]);
 
   if (session === undefined) return null;
   if (session) return children;
