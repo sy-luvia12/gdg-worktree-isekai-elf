@@ -29,6 +29,19 @@ export async function setNotifyEnabled(notify_enabled: boolean): Promise<void> {
   check(error);
 }
 
+/** A-2 홈 대표 캐릭터. 아직 안 골랐으면 null */
+export async function getMainCharacter(): Promise<string | null> {
+  const { data, error } = await supabase.from('profiles').select('main_character_id').eq('id', await myId()).single();
+  check(error);
+  return data!.main_character_id;
+}
+
+/** A-3 홈 대표 캐릭터 변경. 내가 수집한 child 캐릭터만 됨(서버 RLS) */
+export async function setMainCharacter(main_character_id: string): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ main_character_id }).eq('id', await myId());
+  check(error);
+}
+
 /** A-4 로그아웃. 먼저 이 기기의 알림 토큰을 지움(N-2). */
 export async function logout(): Promise<void> {
   await unregisterPushDevice();

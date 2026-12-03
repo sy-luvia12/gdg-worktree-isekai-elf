@@ -62,9 +62,8 @@ EXPO_PUBLIC_EAS_PROJECT_ID=
 
 ## 서버에는 있고 화면에서 아직 안 쓰는 값
 
-1. 홈 메인 캐릭터: `from('profiles').update({ main_character_id })`. 지금은 앱을 끄면 처음 값으로 돌아감.
-2. 반려식물 아이콘 위치: `user_plants.pos_x`, `pos_y`(디자인 좌표 360×800 기준). 지금은 앱을 끄면 처음 자리로 돌아감.
-3. `user_plant_status` 의 `species_id`, `character_id`. 지금은 U-3 을 한 번 더 부름.
+1. 반려식물 아이콘 위치: `user_plants.pos_x`, `pos_y`(디자인 좌표 360×800 기준). 지금은 폰에만 저장해서 다른 폰에선 처음 자리.
+2. `user_plant_status` 의 `species_id`, `character_id`. 지금은 U-3 을 한 번 더 부름.
 
 ## 앱 쪽에 아직 없는 것
 
