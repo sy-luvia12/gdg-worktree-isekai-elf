@@ -723,7 +723,8 @@ supabase.rpc('register_plant', {
 
 - 원인 코드: `healthy`, `overwatering`, `underwatering`, `nutrient_deficiency`, `rootbound`, `repot_stress`, `light_too_much`, `light_too_little`, `temperature_humidity`, `pests`, `disease`, `natural_aging`, `unknown`. 표시 문구는 앱이 코드로 정한다.
 - `needs_more_info`는 `confidence`가 0.6 미만일 때만 보여 준다. 1순위 원인이 `unknown`이면 항상 보여 준다.
-- 식물이 아니거나 흐린 사진은 에러가 아니라 `200`이다. 1순위 원인을 `unknown`으로 하고 `needs_more_info`에 다시 찍을 사진을 적는다.
+- 흐린 사진은 에러가 아니라 `200`이다. 1순위 원인을 `unknown`으로 하고 `needs_more_info`에 다시 찍을 사진을 적는다.
+- 식물이 아닌 사진은 저장하지 않고 `422 NOT_A_PLANT`를 돌려준다. `message`는 다시 찍어 달라는 미미르 대사다.
 - 화면에 "참고용 진단" 문구를 항상 함께 표시한다.
 
 | 상태 | code | 상황 |
@@ -731,10 +732,11 @@ supabase.rpc('register_plant', {
 | 400 | `INVALID_PHOTO` | 경로가 없거나 내 사진이 아님 |
 | 401 | `UNAUTHORIZED` | 로그인 토큰이 없거나 유효하지 않음 |
 | 404 | `PLANT_NOT_FOUND` | 내 반려식물이 아니거나 없음 |
+| 422 | `NOT_A_PLANT` | 사진에 식물이 없음. 저장하지 않으며 다시 찍기 안내 |
 | 429 | `DAILY_LIMIT` | 사용자의 하루 검진 한도 초과 |
 | 502 | `HEALTH_CHECK_FAILED` | LLM 서비스 오류 또는 응답 형식 오류 |
 
-한도: 사용자당 하루 5번이다. 오늘(KST) 저장한 내 검진 기록 수가 한도 이상이면 LLM을 부르지 않고 `DAILY_LIMIT`을 돌려준다. `unknown` 결과도 저장되므로 센다. 저장되지 않는 에러는 세지 않는다.
+한도: 사용자당 하루 5번이다. 오늘(KST) 저장한 내 검진 기록 수가 한도 이상이면 LLM을 부르지 않고 `DAILY_LIMIT`을 돌려준다. `unknown` 결과도 저장되므로 센다. 저장되지 않는 에러(`NOT_A_PLANT` 포함)는 세지 않는다.
 
 H-2 응답:
 
