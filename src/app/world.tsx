@@ -2,10 +2,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { Stack } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, type PressableStateCallbackType, type StyleProp, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -30,7 +29,9 @@ const img = {
   bgMaster: require('@/assets/images/dummy/background/bg_master.png'), // 360x8400. 7섹션을 세로로 이은 한 장
   bgCamera: require('@/assets/images/dummy/background/bg_camera.png'),
   addFlag: require('@/assets/images/dummy/object/obj_addflag.png'),
+  careFlag: require('@/assets/images/dummy/object/obj_careflag.png'), // 상층부 반려식물 등록 깃발 130×280
   backBtn: require('@/assets/images/dummy/object/obj_backbtn.png'),
+  albumBtn: require('@/assets/images/dummy/object/obj_albumbtn.png'),
   careBtn: require('@/assets/images/dummy/object/obj_carebtn.png'),
   careBox: require('@/assets/images/dummy/object/obj_carebox.png'), // 360×360 반려식물 진단 박스
   flashBtn: require('@/assets/images/dummy/object/obj_flashbtn.png'),
@@ -160,23 +161,55 @@ const fetchMyPlants = async () => {
     };
   }));
 };
-// 나무 위 자리(왼쪽 위 좌표). ponytail: 7그루째부터는 앞자리와 조금 어긋나게 겹침. 더 많이 두려면 자리 추가.
-const SPOTS = [[179, 313], [14, 300], [190, 150], [10, 140], [100, 25], [118, 455]];
-const spotXY = (i: number) => {
-  const shift = Math.floor(i / SPOTS.length) * 24;
-  const [x, y] = SPOTS[i % SPOTS.length];
-  return { x: Math.min(x + shift, W - PLANT), y: Math.min(y + shift, H - PLANT) };
+// 나무 위 6자리(왼쪽 위 좌표): 3열 × 2줄. 캐릭터 그림이 세로를 거의 다 쓰고(약 150px) 가로는 100~130px라,
+// 가운데끼리 가로 118·세로 160 떨어뜨려 서로 가리지 않게 함. 위 줄 가운데 y 200, 아래 줄 360(나무 잎 안).
+// 반려식물은 이 자리에만 하나씩 앉고, 자리 수만큼만 등록할 수 있음. 그림(bg_master 상층부 나무)이 바뀌면 여기 숫자만 맞춤.
+const SPOTS = [[-16, 122], [102, 122], [220, 122], [-16, 282], [102, 282], [220, 282]];
+const MAX_PLANTS = SPOTS.length;
+const SLIDE = 15; // 자리에서 양옆으로 비켜 앉을 수 있는 거리(디자인 px). 크면 옆 식물과 겹침
+const FLAG_TOP = 502; // 상층부 깃발 윗끝. 식물을 이보다 아래로 끌지 못하게(깃발 뒤로 숨지 않게)
+// 예전에 6그루 넘게 등록한 계정은 남는 식물이 앞자리에 겹쳐 앉음
+const spotXY = (i: number, dx = 0) => ({ x: SPOTS[i % MAX_PLANTS][0] + dx, y: SPOTS[i % MAX_PLANTS][1] });
+// 손을 뗀 곳에서 가장 가까운 가지와, 그 가지 위에서 옆으로 비킨 정도
+const nearestSpot = (x: number, y: number) => {
+  'worklet';
+  let best = 0;
+  for (let k = 1; k < SPOTS.length; k++) {
+    if ((SPOTS[k][0] - x) ** 2 + (SPOTS[k][1] - y) ** 2 < (SPOTS[best][0] - x) ** 2 + (SPOTS[best][1] - y) ** 2) best = k;
+  }
+  return { spot: best, dx: Math.min(Math.max(x - SPOTS[best][0], -SLIDE), SLIDE) };
 };
-type MyPlant = Awaited<ReturnType<typeof fetchMyPlants>>[number] & { spot: number };
-// 있던 식물은 자리를 지키고, 새 식물은 비어 있는 첫 자리에
-const seat = (prev: MyPlant[], list: Omit<MyPlant, 'spot'>[]): MyPlant[] => {
-  const kept = new Map(prev.filter((p) => list.some((l) => l.id === p.id)).map((p) => [p.id, p.spot]));
-  const used = new Set(kept.values());
-  return list.map((l) => {
-    let spot = kept.get(l.id) ?? 0;
-    if (!kept.has(l.id)) while (used.has(spot)) spot++;
+type Seat = { spot: number; dx: number };
+type MyPlant = Awaited<ReturnType<typeof fetchMyPlants>>[number] & Seat;
+// 자리는 폰에 저장해 앱을 다시 켜도 그대로. 서버 목록 순서가 매번 달라 저장 안 하면 자리가 뒤섞임.
+// ponytail: 폰에만 저장(다른 폰에선 처음 자리). 기기 간 맞추려면 user_plants 에 자리 칸.
+const SEATS_KEY = 'plantSeats';
+const savedSeats = (): Record<string, Seat> => {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem(SEATS_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+const saveSeats = (plants: MyPlant[]) =>
+  globalThis.localStorage?.setItem(SEATS_KEY, JSON.stringify({ ...savedSeats(), ...Object.fromEntries(plants.map((p) => [p.id, { spot: p.spot, dx: p.dx }])) }));
+// 화면에 있던 자리 → 저장한 자리 → 비어 있는 첫 가지 순서로 앉힘
+const seat = (prev: MyPlant[], list: Omit<MyPlant, keyof Seat>[]): MyPlant[] => {
+  const saved = savedSeats();
+  const known = (id: string): Seat | undefined => prev.find((p) => p.id === id) ?? saved[id];
+  const used = new Set<number>();
+  const placed = list.map((l) => {
+    const k = known(l.id);
+    if (!k || used.has(k.spot) || k.spot >= MAX_PLANTS) return null;
+    used.add(k.spot);
+    return { ...l, spot: k.spot, dx: Math.min(Math.max(k.dx, -SLIDE), SLIDE) };
+  });
+  return list.map((l, i) => {
+    if (placed[i]) return placed[i];
+    let spot = 0;
+    while (used.has(spot)) spot++;
     used.add(spot);
-    return { ...l, spot };
+    return { ...l, spot, dx: 0 };
   });
 };
 
@@ -206,7 +239,7 @@ const tap = (fn: () => void) => () => {
 };
 
 const HIT = 4; // 비석 아이콘이 작아 누르는 범위만 넓힘(px)
-const EYE_W = 720; // bg_camera 폭. 화면의 두 배이고 멈추면 왼쪽 절반만 보임
+const EYE_W = 1200; // bg_camera 폭(1200×800). 멈추면 왼쪽 360만 보임
 const PLANT = 156; // 반려식물 아이콘 크기(디자인 px)
 
 export default function WorldScreen() {
@@ -234,6 +267,16 @@ export default function WorldScreen() {
     const list = await fetchMyPlants();
     setPlants((prev) => seat(prev, list));
   };
+  // 식물을 k 가지의 dx 자리로. 그 가지에 다른 식물이 있으면 옮긴 식물의 원래 가지로 맞바꿈
+  const movePlant = (id: string, to: Seat) =>
+    setPlants((prev) => {
+      const from = prev.find((p) => p.id === id);
+      if (!from) return prev;
+      return prev.map((p) => (p.id === id ? { ...p, ...to } : p.spot === to.spot ? { ...p, spot: from.spot, dx: from.dx } : p));
+    });
+  useEffect(() => {
+    if (plants.length) saveSeats(plants);
+  }, [plants]);
   // 홈 메인 캐릭터. ponytail: 저장할 API 칸이 없어 메모리에만(src/api/README.md 'API에 없는 값' 참고).
   const [mainChar, setMainChar] = useState('c413');
   const [picking, setPicking] = useState(false); // 메인 캐릭터 고르는 중
@@ -301,26 +344,23 @@ export default function WorldScreen() {
     const up = CURTAIN_UP[i] + (160 - CURTAIN_UP[i]) * Math.min(ds[i] / (H / 2), 1);
     return { transform: [{ translateY: -up * s }] };
   });
-  // 설정 깃발: 배너 뒤에 매달림. 배너보다 늦게 내려오고 빨리 올라가서(제곱 곡선 + 짧은 거리) 출렁이는 느낌
-  const SET_HIDE = 290; // 다 올리면 배너 뒤로 숨는 거리(디자인 px)
-  const flagAway = useSharedValue(0); // 1이면 비석에 물이 차는 동안이라 깃발을 끝까지 올림
+  // 설정 깃발: 초록 배너 앞에 조금만 내려옴. 배너보다 늦게 내려오고 빨리 올라가서(제곱 곡선 + 짧은 거리) 출렁이는 느낌.
+  const SET_HIDE = 120; // 다 올리면 화면 밖으로 나가는 거리(디자인 px). 깃발 아래 끝이 110
+  const flagAway = useSharedValue(0); // 1이면 깃발을 화면 밖까지 올림
   const settingFlag = useAnimatedStyle(() => {
-    const ds = stops.map((y) => Math.abs(pos.value - y));
-    const i = ds.indexOf(Math.min(...ds));
-    const base = CURTAIN_UP[i]; // 상층부는 배너가 없어 깃발 끝만 짧게 보임
-    const t = Math.max(Math.min(ds[i] / (H / 3), 1) ** 0.5, flagAway.value);
-    return { transform: [{ translateY: -(base + (SET_HIDE - base) * t) * s }] };
+    const d = Math.min(...stops.map((y) => Math.abs(pos.value - y)));
+    const up = SET_HIDE * Math.max(Math.min(d / (H / 3), 1) ** 0.5, flagAway.value);
+    return { transform: [{ translateY: -up * s }] };
   });
-  const away = step === 'analyzing' || step === 'result' || !!liquid;
+  // 식별 결과(미미르가 말하는 동안)·물이 차고 빠지는 동안·반려식물 진단 박스(그 자리에 삭제 배너가 내려옴)에는 깃발을 올림
+  const away = step === 'analyzing' || step === 'result' || !!liquid || plantMenu !== 'closed';
   useEffect(() => {
-    // 식별 결과(미미르가 말하는 동안)와 물이 차고 빠지는 동안은 깃발을 끝까지 올림
     flagAway.value = withTiming(away ? 1 : 0, { duration: 600 });
   }, [away, flagAway]); // away 가 바뀔 때만. 단계가 바뀌어도 계속 올라가 있으면 다시 움직이지 않음
 
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [camReady, setCamReady] = useState(false);
-  const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [flash, setFlash] = useState(false);
   // 오딘의 눈: 왼쪽 밖(-EYE_W)에서 들어와 멈추면(eyeFixed) 카메라와 버튼이 켜짐
   const eyeX = useSharedValue(-EYE_W);
@@ -348,7 +388,7 @@ export default function WorldScreen() {
     const photo = camReady ? await camera.current?.takePictureAsync({ quality: 0.7 }).catch(() => undefined) : undefined;
     analyze(photo?.uri);
   };
-  // 왼쪽 아래: 사진첩에서 한 장 골라 촬영한 것처럼 진행. 취소하면 카메라에 그대로.
+  // 앨범 배너: 사진첩에서 한 장 골라 촬영한 것처럼 진행. 취소하면 카메라에 그대로.
   const onGallery = async () => {
     const r = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
     if (!r.canceled) analyze(r.assets[0].uri);
@@ -455,6 +495,12 @@ export default function WorldScreen() {
     setStep('camera');
   };
 
+  // 반려식물 등록 카메라. 가지 6곳이 다 찼으면 열지 않음
+  const startRegister = () => {
+    if (plants.length >= MAX_PLANTS) return setTalk({ title: '미미르', body: '나뭇가지 자리가 다 찼네.\n한 그루를 떠나보내야 새로 들일 수 있지.' });
+    openCamera('register');
+  };
+
   const caring = useRef(false); // 연달아 눌러 두 번 기록되지 않게
   const onCare = async (kind: CareKind) => {
     if (!myPlant || caring.current) return;
@@ -504,9 +550,9 @@ export default function WorldScreen() {
       : { name: '???', desc: '아직 만나지 못한 아이로군. 하층부에서 찾아보게.' });
   };
 
-  // 위에서 내려오는 배너 버튼. 누르면 8px 내려가므로 그만큼 화면 위로 숨겨 둠
+  // 위에서 내려오는 배너 버튼(원본 68×212의 0.6배). 누르면 8px 내려가므로 그만큼 화면 위로 숨겨 둠
   const banner = (x: number, y: number, source: number, label: string, onPress: () => void, ms?: number) => (
-    <Animated.View entering={ms ? SlideInUp.duration(ms) : undefined} exiting={ms ? SlideOutUp : undefined} style={box(x, y, 68, 212)}>
+    <Animated.View entering={ms ? SlideInUp.duration(ms) : undefined} exiting={ms ? SlideOutUp : undefined} style={box(x, y, 41, 127)}>
       <Pressable style={sink(styles.fill)} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
         <Image source={source} style={StyleSheet.absoluteFill} />
       </Pressable>
@@ -524,7 +570,7 @@ export default function WorldScreen() {
 
           {/* 상층부 */}
           {plants.map((p) => (
-            <Plant key={p.id} s={s} plant={p} free={free} onPress={() => { setPlantId(p.id); setPlantMenu('open'); }} />
+            <Plant key={p.id} s={s} plant={p} free={free} onPress={() => { setPlantId(p.id); setPlantMenu('open'); }} onMove={(to) => movePlant(p.id, to)} />
           ))}
 
           {/* 홈 */}
@@ -563,19 +609,20 @@ export default function WorldScreen() {
             accessibilityLabel="미미르"
           />
         </Animated.View>
-          {/* 까마귀 깃발: 상층부 = 반려 식물 등록, 홈 = 식물 수집 */}
-          <Flag s={s} pos={pos} station={Y.top} y={513} free={free} onPress={() => openCamera('register')} />
-          <Flag s={s} pos={pos} station={Y.home} y={139} free={free} onPress={() => openCamera('collect')} />
+          {/* 상층부 깃발(화분 문양) = 반려식물 등록, 홈 깃발(까마귀 문양) = 식물 수집 */}
+          <Flag s={s} pos={pos} station={Y.top} y={502} w={149} h={321} source={img.careFlag} free={free} onPress={startRegister} />
+          <Flag s={s} pos={pos} station={Y.home} y={128} w={149} h={321} source={img.addFlag} free={free} onPress={() => openCamera('collect')} />
         </View>
       </GestureDetector>
 
-      <Animated.View style={[box(264, 40, 80, 250), settingFlag]}>
+      <Animated.View pointerEvents="none" style={[box(0, 0, 360, 160), curtain]}>
+        <Image source={img.top} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+      {/* 설정 깃발(원본 80×250의 0.6배): 초록 배너 앞 */}
+      <Animated.View style={[box(296, -40, 48, 150), settingFlag]}>
         <Pressable style={sink(styles.fill)} onPress={() => setSettings(true)} disabled={!free} accessibilityRole="button" accessibilityLabel="설정">
           <Image source={img.settingBtn} style={StyleSheet.absoluteFill} />
         </Pressable>
-      </Animated.View>
-      <Animated.View pointerEvents="none" style={[box(0, 0, 360, 160), curtain]}>
-        <Image source={img.top} style={StyleSheet.absoluteFill} />
       </Animated.View>
 
       {step === 'analyzing' && (
@@ -633,7 +680,7 @@ export default function WorldScreen() {
             setPlantMenu('closed');
             openCamera('checkup');
           }, MENU_MS)}
-          {banner(258, -8, img.deleteBtn, '삭제', plantMenu === 'deleting' ? onDelete : () => setPlantMenu('deleting'), MENU_MS)}
+          {banner(285, -8, img.deleteBtn, '삭제', plantMenu === 'deleting' ? onDelete : () => setPlantMenu('deleting'), MENU_MS)}
         </Pressable>
       )}
       {settings && <Settings onClose={() => setSettings(false)} />}
@@ -647,17 +694,11 @@ export default function WorldScreen() {
       <Modal visible={step === 'camera'} transparent animationType="none" onShow={onEyeShow} onRequestClose={closeCamera}>
         <View style={styles.page}>
           <Animated.View style={[styles.camBg, { width: EYE_W * s }, eyeStyle]}>
-            {/* 눈: 카메라를 구멍(지름 약 268)보다 조금 크게 그림 뒤에 깔아, 검은 테두리가 가장자리를 가림 */}
+            {/* 눈: 카메라를 구멍(지름 307, 가운데 181·290)보다 조금 크게 그림 뒤에 깔아, 검은 테두리가 가장자리를 가림 */}
             {eyeFixed && (
-              <View style={[box(44, 152, 273, 273), styles.lens, { borderRadius: 136.5 * s }]}>
+              <View style={[box(25, 134, 313, 313), styles.lens, { borderRadius: 156.5 * s }]}>
                 {permission?.granted ? (
-                  <CameraView
-                    ref={camera}
-                    style={styles.fill}
-                    facing={facing}
-                    flash={!flash ? 'off' : facing === 'front' ? 'screen' : 'on'}
-                    onCameraReady={() => setCamReady(true)}
-                  />
+                  <Lens camRef={camera}flash={flash ? 'on' : 'off'} onReady={() => setCamReady(true)} />
                 ) : (
                   <Pressable style={styles.lensMsg} onPress={requestPermission}>
                     <Text style={styles.lensText}>눌러서 카메라 허용</Text>
@@ -672,22 +713,13 @@ export default function WorldScreen() {
                 <Image source={img.shutter} style={styles.fill} />
               </Pressable>
             )}
-            {/* ponytail: 전용 그림이 없어 시스템 아이콘. 디자인 나오면 obj_ 이미지로 교체 */}
-            {eyeFixed && (
-              <Pressable style={shrink([box(40, 640, 48, 48), styles.camSide])} onPress={onGallery}>
-                <SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library' }} size={32} tintColor="#555" />
-              </Pressable>
-            )}
-            {eyeFixed && (
-              <Pressable style={shrink([box(274, 640, 48, 48), styles.camSide])} onPress={() => setFacing(facing === 'back' ? 'front' : 'back')}>
-                <SymbolView name={{ ios: 'arrow.triangle.2.circlepath.camera', android: 'flip_camera_android' }} size={32} tintColor="#555" />
-              </Pressable>
-            )}
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, eyeBannerStyle]}>
-            {banner(27, -83, img.backBtn, '뒤로', closeCamera)}
+            {/* 위쪽 왼쪽·가운데·오른쪽: 뒤로, 앨범, 플래시 */}
+            {banner(27, -50, img.backBtn, '뒤로', closeCamera)}
+            {banner(160, -50, img.albumBtn, '앨범에서 고르기', onGallery)}
             {/* 플래시를 켜면 배너가 조금 더 내려옴 */}
-            {banner(265, flash ? -67 : -83, img.flashBtn, flash ? '플래시 끄기' : '플래시 켜기', () => setFlash(!flash))}
+            {banner(292, flash ? -40 : -50, img.flashBtn, flash ? '플래시 끄기' : '플래시 켜기', () => setFlash(!flash))}
           </Animated.View>
         </View>
       </Modal>
@@ -695,10 +727,10 @@ export default function WorldScreen() {
   );
 }
 
-// 반려식물: 길게 누르면 들어 올려 상층부 안에서 옮김. 짧게 누르면 진단 박스.
-// ponytail: 옮긴 위치는 메모리에만. 서버 연결하면 user_plants.pos_x·pos_y 로 저장.
-function Plant({ s, plant, free, onPress }: { s: number; plant: MyPlant; free: boolean; onPress: () => void }) {
-  const x = useSharedValue(spotXY(plant.spot).x);
+// 반려식물: 길게 누르면 들어 올려, 놓은 곳에서 가장 가까운 자리로 옮김(그 자리 식물과 맞바꿈).
+// 같은 자리에서는 양옆으로 SLIDE 만큼 비켜 앉을 수 있음. 짧게 누르면 진단 박스.
+function Plant({ s, plant, free, onPress, onMove }: { s: number; plant: MyPlant; free: boolean; onPress: () => void; onMove: (to: Seat) => void }) {
+  const x = useSharedValue(spotXY(plant.spot, plant.dx).x);
   const y = useSharedValue(spotXY(plant.spot).y);
   const from = useSharedValue({ x: 0, y: 0 });
   const lifted = useSharedValue(0);
@@ -713,17 +745,30 @@ function Plant({ s, plant, free, onPress }: { s: number; plant: MyPlant; free: b
     },
     onUpdate: (e) => {
       'worklet';
-      x.value = Math.min(Math.max(from.value.x + e.translationX / s, 0), W - PLANT);
-      y.value = Math.min(Math.max(from.value.y + e.translationY / s, 0), H - PLANT);
+      x.value = Math.min(Math.max(from.value.x + e.translationX / s, -PLANT / 2), W - PLANT / 2);
+      y.value = Math.min(Math.max(from.value.y + e.translationY / s, -PLANT / 2), FLAG_TOP - PLANT);
     },
     onDeactivate: () => {
       'worklet';
       lifted.value = withTiming(0, { duration: 120 });
+      const to = nearestSpot(x.value, y.value);
+      // 가지 위 그 자리로 내려앉음. 다른 가지면 부모가 자리를 바꾸고 아래 useEffect 가 맞춤
+      x.value = withTiming(SPOTS[to.spot][0] + to.dx, { duration: 250 });
+      y.value = withTiming(SPOTS[to.spot][1], { duration: 250 });
+      scheduleOnRN(onMove, to);
     },
   });
+  // 자리가 바뀌면(내가 옮겼거나 맞바뀌었거나) 그 자리로 미끄러짐
+  useEffect(() => {
+    x.value = withTiming(spotXY(plant.spot, plant.dx).x, { duration: 250 });
+    y.value = withTiming(spotXY(plant.spot).y, { duration: 250 });
+  }, [plant.spot, plant.dx, x, y]);
+  // 아래 가지 식물이 앞에 오게(위 식물의 발이 아래 식물 머리를 가리지 않게). 들고 있는 식물은 맨 앞
+  const depth = spotXY(plant.spot).y;
   const style = useAnimatedStyle(() => ({
     left: x.value * s,
     top: (Y.top + y.value) * s,
+    zIndex: lifted.value > 0 ? 1000 : depth,
     transform: [{ scale: 1 + lifted.value * 0.12 }],
     opacity: 1 - lifted.value * 0.15,
   }));
@@ -738,15 +783,59 @@ function Plant({ s, plant, free, onPress }: { s: number; plant: MyPlant; free: b
   );
 }
 
-// 깃발: 화면에 고정. 층에 도착하면 깃대 밑동을 축으로 돌아 들어와 8° 기울어 서고, 떠나면 왼쪽으로 돌아 나감
-function Flag({ s, pos, station, y, free, onPress }: { s: number; pos: SharedValue<number>; station: number; y: number; free: boolean; onPress: () => void }) {
-  const style = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${8 - 50 * Math.min(Math.abs(pos.value - station) / FLAG_D, 1)}deg` }],
-  }));
+// 오딘의 눈 렌즈: 두 손가락으로 벌리면 확대, 오므리면 축소. 확대 값만 이 안에서 바뀌어 월드 화면 전체를 다시 그리지 않음.
+const ZOOM_SPEED = 0.4; // 손가락을 두 배로 벌릴 때 늘어나는 확대 값(0~1). 클수록 빨리 커짐
+// 늘 뒤 카메라(방향 바꾸기 버튼은 뺌)
+function Lens({ camRef, flash, onReady }: {
+  camRef: React.RefObject<CameraView | null>;
+  flash: 'off' | 'on';
+  onReady: () => void;
+}) {
+  const [zoom, setZoom] = useState(0);
+  const cur = useSharedValue(0);
+  const from = useSharedValue(0);
+  const pinch = usePinchGesture({
+    onActivate: () => {
+      'worklet';
+      from.value = cur.value;
+    },
+    onUpdate: (e) => {
+      'worklet';
+      cur.value = Math.min(Math.max(from.value + (e.scale - 1) * ZOOM_SPEED, 0), 1);
+      scheduleOnRN(setZoom, cur.value);
+    },
+  });
+  // 모달 안이라 제스처가 동작하려면 루트가 따로 필요함(안드로이드)
   return (
-    <Animated.View style={[at(s)(-20, y, 124, 310), styles.flag, style]}>
+    <GestureHandlerRootView style={styles.fill}>
+      <GestureDetector gesture={pinch}>
+        <CameraView ref={camRef} style={styles.fill} facing="back" flash={flash} zoom={zoom} onCameraReady={onReady} />
+      </GestureDetector>
+    </GestureHandlerRootView>
+  );
+}
+
+// 깃발: 화면에 고정. 층에 도착하면 깃대 밑동을 축으로 돌아 들어와 8° 기울어 서고, 떠나면 왼쪽으로 돌아 나감
+function Flag({ s, pos, station, y, w, h, source, free, onPress }: {
+  s: number;
+  pos: SharedValue<number>;
+  station: number;
+  y: number;
+  w: number;
+  h: number;
+  source: number;
+  free: boolean;
+  onPress: () => void;
+}) {
+  // 다 돌아 나간 뒤에는 화면 밖으로 빼서, 다른 층에서 깃대 밑동을 눌러도 반응하지 않게
+  const style = useAnimatedStyle(() => {
+    const t = Math.min(Math.abs(pos.value - station) / FLAG_D, 1);
+    return { transform: [{ translateX: t === 1 ? -1000 : 0 }, { rotate: `${8 - 50 * t}deg` }] };
+  });
+  return (
+    <Animated.View style={[at(s)(-20, y, w, h), styles.flag, style]}>
       <Pressable style={sink(styles.fill)} onPress={tap(onPress)} disabled={!free}>
-        <Image source={img.addFlag} style={StyleSheet.absoluteFill} />
+        <Image source={source} style={StyleSheet.absoluteFill} />
       </Pressable>
     </Animated.View>
   );
