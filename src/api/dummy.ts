@@ -193,6 +193,7 @@ export async function getMyPlants(): Promise<UserPlantStatus[]> {
       next_repot_on: null,
       latest_health_status: last?.status ?? null,
       latest_health_summary: last?.summary ?? null,
+      character_id: null,
     };
   });
 }

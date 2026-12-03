@@ -1,0 +1,23 @@
+// 대화창에서 말하는 이의 그림. mimir 또는 식물류 id.
+export const PORTRAITS: Record<string, number> = {
+  mimir: require('@/assets/images/dummy/character/char_mimir.png'),
+  c111: require('@/assets/images/dummy/character/char_c111.png'),
+  c112: require('@/assets/images/dummy/character/char_c112.png'),
+  c113: require('@/assets/images/dummy/character/char_c113.png'),
+  c211: require('@/assets/images/dummy/character/char_c211.png'),
+  c311: require('@/assets/images/dummy/character/char_c311.png'),
+  c312: require('@/assets/images/dummy/character/char_c312.png'),
+  c411: require('@/assets/images/dummy/character/char_c411.png'),
+  c412: require('@/assets/images/dummy/character/char_c412.png'),
+  c413: require('@/assets/images/dummy/character/char_c413.png'),
+  c511: require('@/assets/images/dummy/character/char_c511.png'),
+  c512: require('@/assets/images/dummy/character/char_c512.png'),
+  c513: require('@/assets/images/dummy/character/char_c513.png'),
+  c514: require('@/assets/images/dummy/character/char_c514.png'),
+  c521: require('@/assets/images/dummy/character/char_c521.png'),
+  c522: require('@/assets/images/dummy/character/char_c522.png'),
+  c523: require('@/assets/images/dummy/character/char_c523.png'),
+  c524: require('@/assets/images/dummy/character/char_c524.png'),
+  c525: require('@/assets/images/dummy/character/char_c525.png'),
+  c555: require('@/assets/images/dummy/character/char_c555.png'),
+};
