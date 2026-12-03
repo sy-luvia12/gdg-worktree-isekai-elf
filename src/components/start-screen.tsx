@@ -5,7 +5,17 @@ const W = 360; // 디자인 폭
 const logo = require('@/assets/images/dummy/start/obj_logo.png');
 
 // 시작(구글 로그인) 화면 그림. 누른 뒤의 일은 login-gate 가 정함.
-export function StartScreen({ onPress, busy, message }: { onPress: () => void; busy: boolean; message: string }) {
+export function StartScreen({
+  onPress,
+  onDemo,
+  busy,
+  message,
+}: {
+  onPress: () => void;
+  onDemo: () => void;
+  busy: boolean;
+  message: string;
+}) {
   const s = useWindowDimensions().width / W;
   const logoBox = [styles.center, { width: 360 * s, height: 100 * s, marginLeft: -180 * s, marginTop: -50 * s }];
   return (
@@ -29,7 +39,23 @@ export function StartScreen({ onPress, busy, message }: { onPress: () => void; b
       >
         <Image source={require('@/assets/images/dummy/start/loginbtn.png')} style={StyleSheet.absoluteFill} />
       </Pressable>
-      {!!message && <Text style={[styles.message, { marginTop: 120 * s }]}>{message}</Text>}
+      {/* 발표용: 로그인 없이 둘러보기. 구글 버튼 그림과 같은 흰 알약 모양 */}
+      <Pressable
+        style={({ pressed }) => [
+          styles.center,
+          styles.demo,
+          { width: 160 * s, height: 40 * s, marginLeft: -80 * s, marginTop: 112 * s, borderWidth: Math.max(1, 0.9 * s) },
+          pressed && { transform: [{ scale: 0.95 }] },
+          busy && styles.busy,
+        ]}
+        onPress={onDemo}
+        disabled={busy}
+        accessibilityRole="button"
+        accessibilityLabel="로그인 없이 둘러보기"
+      >
+        <Text style={[styles.demoLabel, { fontSize: 12 * s }]}>로그인 없이 둘러보기</Text>
+      </Pressable>
+      {!!message && <Text style={[styles.message, { marginTop: 168 * s }]}>{message}</Text>}
     </View>
   );
 }
@@ -38,5 +64,7 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   center: { position: 'absolute', left: '50%', top: '50%' },
   busy: { opacity: 0.5 },
+  demo: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff', borderColor: '#747775', borderRadius: 999 },
+  demoLabel: { color: '#1f1f1f', fontWeight: '500' },
   message: { position: 'absolute', top: '50%', alignSelf: 'center', color: '#fff', fontSize: 14 },
 });
