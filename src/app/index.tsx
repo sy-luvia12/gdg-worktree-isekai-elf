@@ -333,10 +333,15 @@ export default function WorldScreen() {
       setResult(top.character_id);
       setLines([
         { title: '미미르', body: mimirLine(mode === 'register' ? 'register' : 'collect', top.korean_name, top.character_id, characters) },
-        ...(ch ? [{ title: ch.name, body: ch.description }] : []),
-        ...(saved.is_new_character && saved.character
-          ? [{ title: '새 캐릭터 해금!', body: `처음 만난 아이야. ${saved.character.name}이(가) 비석에 기록되었네.` }]
-          : []),
+        // 처음 만난 캐릭터만 설명을 들려주고, 이미 만난 캐릭터는 한마디로 넘어감
+        ...(!ch
+          ? []
+          : saved.is_new_character
+            ? [
+                { title: '새 캐릭터 해금!', body: `처음 만나는 아이로군. <${ch.name}> 가문일세. 어떤 아이인지 들려주겠네.` },
+                { title: ch.name, body: ch.description },
+              ]
+            : [{ title: '미미르', body: `<${ch.name}> 가문은 이미 비석에 새겨 두었지. 다시 만나니 반갑군.` }]),
       ]);
       setCollected(await fetchCollected());
       if (mode === 'register') await loadPlants();
