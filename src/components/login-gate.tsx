@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import { signInWithGoogle } from '@/api/auth';
+import { signInAsGuest, signInWithGoogle } from '@/api/auth';
 import { registerPushDevice } from '@/api/push';
 import { supabase } from '@/api/supabase';
 import { Greeting } from '@/components/greeting';
@@ -34,13 +34,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
     );
   }
 
-  const onPress = async () => {
+  const start = (signIn: () => Promise<void>) => async () => {
     setEntered(true);
     if (session) return; // 이미 로그인돼 있으면 바로 들어감
     setBusy(true);
     setMessage('');
     try {
-      await signInWithGoogle();
+      await signIn();
     } catch (e) {
       console.warn(e);
       setMessage('로그인하지 못했어요. 다시 해 주세요.');
@@ -48,5 +48,5 @@ export function LoginGate({ children }: { children: ReactNode }) {
     setBusy(false);
   };
 
-  return <StartScreen onPress={onPress} busy={busy} message={message} />;
+  return <StartScreen onPress={start(signInWithGoogle)} onDemo={start(signInAsGuest)} busy={busy} message={message} />;
 }

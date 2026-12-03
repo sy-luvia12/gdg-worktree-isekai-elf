@@ -30,6 +30,12 @@ export async function signInWithGoogle(): Promise<void> {
   if (sessionError) throw sessionError;
 }
 
+/** 발표용 둘러보기. 구글 없이 익명 계정을 만들어 들어감. Supabase 에서 익명 로그인을 켜야 동작함. */
+export async function signInAsGuest(): Promise<void> {
+  const { error } = await supabase.auth.signInAnonymously();
+  if (error) throw error;
+}
+
 // 지금 Expo Go 는 실행 환경을 bare 로 알려서 createURL 이 isekaielf:// 를 만듦.
 // iOS 로그인 창은 그 주소를 직접 가로채 괜찮지만, 안드로이드는 isekaielf:// 를 받을 앱이 없어 로그인 뒤 멈춤.
 // 그래서 안드로이드 Expo Go 에서만 개발 서버 주소로 돌아오게 함.

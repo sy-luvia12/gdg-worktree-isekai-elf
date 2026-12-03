@@ -4,7 +4,7 @@
 
 - `index.ts`: 화면이 쓰는 함수와 응답 타입. supabase 에 연결됨.
 - `supabase.ts`: 클라이언트. 로그인 정보는 폰에 저장함.
-- `auth.ts`: 구글 로그인(A-1). 로그인 화면은 `src/components/login-gate.tsx`.
+- `auth.ts`: 구글 로그인(A-1)과 발표용 둘러보기(익명 로그인). 로그인 화면은 `src/components/login-gate.tsx`.
 - `dummy.ts`: 한 군데만 남음. 서버에 비어 있는 캐릭터 설명.
 
 ## 실행 준비
@@ -23,6 +23,14 @@ REACT_NATIVE_PACKAGER_HOSTNAME="$(scutil --get LocalHostName).local" npx expo st
 ```
 
 Supabase 는 로그인 뒤 돌아갈 주소가 `192.168.x.x` 같은 IP 면 Redirect URLs 에 `exp://**` 가 있어도 받지 않고 Site URL 로 보낸다. 그러면 iOS 에 "주소가 유효하지 않기 때문에 열 수 없습니다"가 뜬다.
+
+## 로그인 없이 둘러보기
+
+시작 화면의 "로그인 없이 둘러보기" 버튼은 Supabase 익명 로그인으로 들어간다. 익명 계정도 `authenticated` 역할이라 화면과 서버 함수가 구글 로그인과 똑같이 동작한다.
+
+Supabase 대시보드에서 Authentication → Sign In / Providers → "Allow anonymous sign-ins" 를 켜야 한다. 꺼져 있으면 버튼을 눌러도 "로그인하지 못했어요"가 뜬다.
+
+익명 계정은 로그아웃하면 다시 들어갈 수 없다. 다음에 누르면 빈 새 계정이 생긴다. 남은 익명 계정은 Authentication → Users 에서 지운다.
 
 ## 알림
 
