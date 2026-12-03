@@ -1,5 +1,5 @@
 // 화면이 쓰는 API를 모은 곳. 함수 위 번호(C-1 등)는 API 명세(docs/API.md) 번호.
-// ./dummy 는 아직 두 군데만 씀: 건강 검진(서버 함수 배포 전), 서버에 비어 있는 캐릭터 설명.
+// ./dummy 는 아직 한 군데만 씀: 서버에 비어 있는 캐릭터 설명.
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -143,14 +143,17 @@ export async function uploadPhoto(uri?: string): Promise<{ path: string }> {
   return { path };
 }
 
-/** I-1 식물 식별. Edge Function 에러의 message 는 화면 문구라 그대로 던짐. */
-export async function identify(photo_path: string): Promise<Identification> {
-  const { data, error } = await supabase.functions.invoke<Identification>('identify', { body: { photo_path } });
+/** Edge Function 호출. 에러의 message 는 화면 문구라 그대로 던짐. */
+async function invoke<T>(name: string, body: object): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>(name, { body });
   if (data) return data;
-  const body = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
-  console.warn(error?.message, body?.error?.code);
-  throw new Error(body?.error?.message ?? '지금은 살펴볼 수 없네. 잠시 뒤에 다시 해 보게.');
+  const res = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+  console.warn(error?.message, res?.error?.code);
+  throw new Error(res?.error?.message ?? '지금은 살펴볼 수 없네. 잠시 뒤에 다시 해 보게.');
 }
+
+/** I-1 식물 식별 */
+export const identify = (photo_path: string) => invoke<Identification>('identify', { photo_path });
 
 /** I-2 수집 저장 */
 export const saveDiscovery = async (args: {
@@ -193,6 +196,6 @@ export const deletePlant = async (id: string): Promise<void> => {
   unwrap(await supabase.from('user_plants').delete().eq('id', id), '떠나보내지 못했네. 다시 해 보게.');
 };
 
-/** H-1 건강 검진. 아직 가짜 결과. health-check 함수를 배포하면 identify 처럼 invoke 로 바꿈. */
-export const healthCheck = (args: { user_plant_id: string; photo_path: string; note?: string }): Promise<HealthCheck> =>
-  dummy.healthCheck(args);
+/** H-1 건강 검진. 식물이 아닌 사진이면 422 NOT_A_PLANT 로 오고, message 에 다시 찍어 달라는 미미르 대사가 있음. */
+export const healthCheck = (args: { user_plant_id: string; photo_path: string; note?: string }) =>
+  invoke<HealthCheck>('health-check', args);

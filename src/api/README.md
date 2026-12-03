@@ -5,7 +5,7 @@
 - `index.ts`: 화면이 쓰는 함수와 응답 타입. supabase 에 연결됨.
 - `supabase.ts`: 클라이언트. 로그인 정보는 폰에 저장함.
 - `auth.ts`: 구글 로그인(A-1). 로그인 화면은 `src/components/login-gate.tsx`.
-- `dummy.ts`: 두 군데만 남음. 건강 검진(H-1, 서버 함수 배포 전), 서버에 비어 있는 캐릭터 설명.
+- `dummy.ts`: 한 군데만 남음. 서버에 비어 있는 캐릭터 설명.
 
 ## 실행 준비
 

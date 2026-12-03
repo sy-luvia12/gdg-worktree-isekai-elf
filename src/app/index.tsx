@@ -11,6 +11,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import * as api from '@/api';
 import type { Character } from '@/api';
+import { mimirLine } from '@/utils/mimir-line';
 
 // 모든 좌표는 디자인 기준(가로 360, 섹션 하나 세로 800) 픽셀. 화면 폭에 맞춰 scale 곱함.
 const W = 360;
@@ -331,7 +332,7 @@ export default function WorldScreen() {
       const ch = byId(top.character_id);
       setResult(top.character_id);
       setLines([
-        { title: '미미르', body: `이 아이는 ${top.korean_name}로군.` },
+        { title: '미미르', body: mimirLine(mode === 'register' ? 'register' : 'collect', top.korean_name, top.character_id, characters) },
         ...(ch ? [{ title: ch.name, body: ch.description }] : []),
         ...(saved.is_new_character && saved.character
           ? [{ title: '새 캐릭터 해금!', body: `처음 만난 아이야. ${saved.character.name}이(가) 비석에 기록되었네.` }]
