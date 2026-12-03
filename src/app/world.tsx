@@ -560,12 +560,12 @@ export default function WorldScreen() {
       )}
       {step === 'result' && !climb && lines[0] && (
         <Pressable style={StyleSheet.absoluteFill} onPress={onNext}>
-          <TextBox s={s} title={lines[0].title} body={`${lines[0].body}\n\n(눌러서 ${lines.length > 1 ? '계속' : '돌아가기'})`} />
+          <TextBox s={s} title={lines[0].title} body={lines[0].body} />
         </Pressable>
       )}
       {talk && (
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setTalk(null)}>
-          <TextBox s={s} title={talk.title} body={`${talk.body}\n\n(눌러서 닫기)`} />
+          <TextBox s={s} title={talk.title} body={talk.body} />
         </Pressable>
       )}
       {picking && (
@@ -616,7 +616,7 @@ export default function WorldScreen() {
       {detail && (
         <Pressable style={[StyleSheet.absoluteFill, styles.dim]} onPress={() => setDetail(null)}>
           {detail.char && <Image source={detail.char} style={[styles.detailChar, { width: 220 * s, height: 220 * s, bottom: 32 + 262 * s }]} />}
-          <TextBox s={s} title={detail.name} body={`${detail.desc}\n\n(눌러서 닫기)`} />
+          <TextBox s={s} title={detail.name} body={detail.desc} />
         </Pressable>
       )}
 
