@@ -9,8 +9,10 @@ import { supabase } from './supabase';
 
 /** A-1 구글 로그인. 로그인 창을 그냥 닫으면 아무 일도 안 함. */
 export async function signInWithGoogle(): Promise<void> {
-  // Expo Go 는 exp://..., 빌드한 앱은 isekaielf://. 둘 다 Supabase Redirect URLs 에 있어야 함.
-  const redirectTo = expoGoAndroidUrl() ?? Linking.createURL('/');
+  // 돌아올 주소는 Supabase Redirect URLs 에 있어야 함(isekaielf://**, exps://*.on.expo.app/**).
+  // iOS 는 접속 방식(터널·와이파이)과 상관없이 늘 isekaielf:// 로 받음. 로그인 창이 이 주소를 직접 가로채므로 Expo Go 에서도 됨.
+  // 와이파이로 붙으면 Expo Go 주소가 exp://192.168…이 되는데 Supabase 가 거절해서 고정함.
+  const redirectTo = Platform.OS === 'ios' ? 'isekaielf://' : (expoGoAndroidUrl() ?? Linking.createURL('/'));
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo, skipBrowserRedirect: true },
@@ -36,9 +38,8 @@ export async function signInAsGuest(): Promise<void> {
   if (error) throw error;
 }
 
-// 지금 Expo Go 는 실행 환경을 bare 로 알려서 createURL 이 isekaielf:// 를 만듦.
-// iOS 로그인 창은 그 주소를 직접 가로채 괜찮지만, 안드로이드는 isekaielf:// 를 받을 앱이 없어 로그인 뒤 멈춤.
-// 그래서 안드로이드 Expo Go 에서만 개발 서버 주소로 돌아오게 함.
+// 안드로이드 Expo Go 는 isekaielf:// 를 받을 앱이 없어 로그인 뒤 멈춤. 그래서 개발 서버 주소로 돌아오게 함.
+// 이 주소는 터널(exps://….on.expo.app)로 붙었을 때만 Supabase 가 받아 줌.
 function expoGoAndroidUrl(): string | null {
   const host = Constants.expoConfig?.hostUri;
   return Platform.OS === 'android' && isRunningInExpoGo() && host ? `exp://${host}/--/` : null;
