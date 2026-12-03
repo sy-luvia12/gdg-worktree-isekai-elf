@@ -8,8 +8,12 @@ export const CAUSE_CODES = [
   'light_too_much', 'light_too_little', 'temperature_humidity', 'pests', 'disease', 'natural_aging', 'unknown',
 ] as const;
 
+export type Species = { korean_name: string | null; scientific_name: string };
+
 export type DiagnosisInput = {
   photo: Blob;
+  /** 반려식물로 등록된 종. 등록할 때 식별하지 못했으면 null */
+  species: Species | null;
   /** 요청의 note (오늘 메모) */
   note: string | null;
   /** 마지막 기록이 며칠 전인지 (한국 날짜 기준). 기록이 없으면 null */
@@ -28,6 +32,8 @@ export type DiagnosisInput = {
 export type Diagnosis = {
   /** 사진에 식물이 없으면 false. 이때는 저장하지 않고 다시 찍게 한다 */
   is_plant: boolean;
+  /** 사진 속 식물이 등록된 종과 같은지. 확실히 다를 때만 different 이고, 이때는 저장하지 않고 다시 찍게 한다. 종이 없으면 unsure */
+  species_match: 'same' | 'different' | 'unsure';
   status: 'green' | 'yellow' | 'red';
   summary: string;
   /** 1~3개. confidence 는 0~1 */
@@ -91,6 +97,12 @@ export const SYSTEM = `당신은 식물 돌봄 앱의 건강검진 AI입니다. 
 - 주어지지 않은 기록을 지어내지 않습니다. 근거가 부족하면 confidence를 낮추고 후보를 여러 개 적습니다.
 - 사진이 멀쩡해도 기록에 위험 신호가 있으면 미리 알려 줍니다.
 - is_plant: 사진에 식물이 보이면 true, 식물이 아닌 것만 찍혔으면 false입니다. 흐리더라도 식물이면 true입니다.
+- species_match: 등록된 종이 주어지면 사진 속 식물이 그 종과 같은지 고릅니다. 같은 종(또는 같은 속)으로 보이면 same, 생김새가 분명히 다른 식물이면 different, 판단하기 어려우면 unsure입니다.
+  - different는 생김새의 큰 갈래가 다를 때만 씁니다. 갈래 예: 다육식물·선인장 / 잎이 넓은 관엽식물 / 고사리 / 가늘고 긴 잎이 모여 나는 풀 / 큰 나무. 예: 등록된 종은 몬스테라인데 사진은 선인장, 등록된 종은 고무나무인데 사진은 고사리.
+  - 등록된 종은 사진 식별로 고른 것이라 비슷한 종으로 잘못 골랐을 수 있습니다. 같은 갈래 안의 다른 식물(다육식물끼리, 고무나무끼리, 천남성과 관엽식물끼리 등)은 different로 고르지 않고 unsure로 고릅니다.
+  - 같은 식물이라도 시들거나 잎이 변색되면 생김새가 달라집니다. 병든 모습, 일부만 찍힌 사진, 흐린 사진은 different로 고르지 않습니다.
+  - 등록된 종이 없으면 unsure입니다.
+  - different이면 진단하지 않아도 됩니다. mimir_message에는 등록한 식물과 다른 식물 같으니 그 식물을 다시 비춰 달라는 대사를 쓰고, 나머지 칸은 식물이 아닐 때처럼 채웁니다.
 - 식물이 아니거나 흐려서 판단할 수 없는 사진이면 1순위 원인을 unknown으로 하고, needs_more_info에 어떻게 다시 찍으면 되는지 적습니다. 식물이 아니면 status는 green으로 두고 observed_symptoms는 비웁니다.
 
 상태 등급(status)
@@ -118,6 +130,10 @@ export function schema(hasHistory: boolean) {
     type: 'object',
     properties: {
       is_plant: { type: 'boolean', description: '사진에 식물이 보이면 true. 흐려도 식물이면 true' },
+      species_match: {
+        type: 'string', enum: ['same', 'different', 'unsure'],
+        description: '사진 속 식물이 등록된 종과 같은지. 생김새의 큰 갈래(다육, 넓은 잎 관엽, 고사리 등)가 다를 때만 different. 등록된 종이 없으면 unsure',
+      },
       observed_symptoms: {
         type: 'array', items: { type: 'string' },
         description: '사진에서 실제로 보이는 증상만. 기록 내용은 넣지 않는다. 건강하면 빈 배열.',
@@ -142,7 +158,7 @@ export function schema(hasHistory: boolean) {
       actions: { type: 'array', items: { type: 'string' }, description: '바로 할 수 있는 행동 1~3개, 짧은 명사형' },
       needs_more_info: { type: 'string', description: '더 정확한 진단에 필요한 사진·정보, 하게체. 없으면 빈 문자열' },
     },
-    required: ['is_plant', 'observed_symptoms', 'causes', 'status', 'trend', 'summary', 'mimir_message', 'actions', 'needs_more_info'],
+    required: ['is_plant', 'species_match', 'observed_symptoms', 'causes', 'status', 'trend', 'summary', 'mimir_message', 'actions', 'needs_more_info'],
     additionalProperties: false,
   };
 }
@@ -164,7 +180,11 @@ export function buildText(input: Omit<DiagnosisInput, 'photo'>, now = Date.now()
   };
   const memos = input.memos_4w.map((m) => ({ date: ago(daysAgo(m.date)), kind: KIND_LABELS[m.kind] ?? m.kind, memo: m.memo }));
   const checks = [...input.recent_checks].reverse().map((c) => ({ date: ago(daysAgo(c.date)), status: c.status, summary: c.summary }));
+  const species = input.species
+    ? `${input.species.korean_name ?? '한국어 이름 없음'} (${input.species.scientific_name})`
+    : '모름';
   return [
+    `등록된 종: ${species}`,
     `오늘 메모: ${input.note ?? '없음'}`,
     `돌봄 요약:\n${JSON.stringify(summary)}`,
     `돌봄 메모 (최근 4주, 오래된 순):\n${memos.length ? JSON.stringify(memos) : '없음'}`,
@@ -220,6 +240,8 @@ export async function diagnose(input: DiagnosisInput): Promise<Diagnosis> {
     : out.causes;
   return {
     is_plant: out.is_plant !== false,
+    // 모르는 값이면 막지 않는 쪽(unsure)으로 둔다
+    species_match: input.species && ['same', 'different'].includes(out.species_match) ? out.species_match : 'unsure',
     status: out.status,
     summary: out.summary,
     causes,

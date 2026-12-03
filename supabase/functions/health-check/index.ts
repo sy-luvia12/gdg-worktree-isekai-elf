@@ -1,6 +1,6 @@
 // 건강 검진 (API H-1). 사진과 돌봄 기록을 진단에 넘기고 결과를 health_checks 에 저장한다.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { CAUSE_CODES, diagnose, type Diagnosis, type DiagnosisInput } from './diagnose.ts';
+import { CAUSE_CODES, diagnose, type Diagnosis, type DiagnosisInput, type Species } from './diagnose.ts';
 
 const BUCKET = 'photos';
 const DEFAULT_DAILY_LIMIT = 5;
@@ -49,7 +49,7 @@ async function lastCare(plantId: string, kind: 'water' | 'nutrient' | 'repot') {
   return data.length ? daysAgo(data[0].logged_at) : null;
 }
 
-async function gather(plantId: string): Promise<Omit<DiagnosisInput, 'photo' | 'note'>> {
+async function gather(plantId: string): Promise<Omit<DiagnosisInput, 'photo' | 'note' | 'species'>> {
   const water = await admin
     .from('care_logs').select('logged_at')
     .eq('user_plant_id', plantId).eq('kind', 'water').gte('logged_at', since(14))
@@ -134,9 +134,13 @@ Deno.serve(async (req: Request) => {
 
   let counted = false;
   try {
-    const plant = await admin.from('user_plants').select('id').eq('id', plantId).eq('user_id', userId).limit(1);
+    const plant = await admin
+      .from('user_plants').select('id, plant_species(korean_name, scientific_name)')
+      .eq('id', plantId).eq('user_id', userId).limit(1);
     if (plant.error) throw plant.error;
     if (plant.data.length === 0) return plantNotFound();
+    const joined = plant.data[0].plant_species as Species | Species[] | null;
+    const species = (Array.isArray(joined) ? joined[0] : joined) ?? null;
 
     const { count, error: countError } = await admin
       .from('health_checks').select('id', { count: 'exact', head: true })
@@ -155,11 +159,16 @@ Deno.serve(async (req: Request) => {
     }
 
     const history = await gather(plantId);
-    const diagnosis = await diagnose({ photo, note, ...history });
+    const diagnosis = await diagnose({ photo, note, species, ...history });
     // 식물이 아니면 어차피 다시 찍어야 하므로 저장하지 않는다. 저장하지 않으니 하루 횟수에도 들지 않는다
     if (!diagnosis.is_plant) {
       const message = isText(diagnosis.mimir_message) ? diagnosis.mimir_message : '식물이 보이지 않아요. 잎이 잘 보이게 다시 찍어 주세요.';
       return fail(422, 'NOT_A_PLANT', message);
+    }
+    // 등록한 반려식물과 분명히 다른 식물이면 그 식물의 기록에 남기지 않는다. 저장하지 않으니 하루 횟수에도 들지 않는다
+    if (diagnosis.species_match === 'different') {
+      const message = isText(diagnosis.mimir_message) ? diagnosis.mimir_message : '등록한 식물과 다른 식물 같아요. 그 식물을 다시 찍어 주세요.';
+      return fail(422, 'PLANT_MISMATCH', message);
     }
     const result = checked(diagnosis, history.recent_checks.length === 0);
     const saved = await admin

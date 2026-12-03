@@ -196,6 +196,6 @@ export const deletePlant = async (id: string): Promise<void> => {
   unwrap(await supabase.from('user_plants').delete().eq('id', id), '떠나보내지 못했네. 다시 해 보게.');
 };
 
-/** H-1 건강 검진. 식물이 아닌 사진이면 422 NOT_A_PLANT 로 오고, message 에 다시 찍어 달라는 미미르 대사가 있음. */
+/** H-1 건강 검진. 식물이 아닌 사진(422 NOT_A_PLANT)이나 등록한 식물과 분명히 다른 사진(422 PLANT_MISMATCH)이면 message 에 다시 찍어 달라는 미미르 대사가 있음. */
 export const healthCheck = (args: { user_plant_id: string; photo_path: string; note?: string }) =>
   invoke<HealthCheck>('health-check', args);
