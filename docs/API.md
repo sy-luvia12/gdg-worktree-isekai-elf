@@ -691,7 +691,7 @@ supabase.rpc('register_plant', {
 내부 동작:
 
 - 서버가 `user_plant_id`로 `care_logs`와 지난 `health_checks`를 읽어 사진과 함께 LLM에 넘긴다.
-- 넘기는 내용: 마지막 물·영양제·분갈이가 며칠 전인지, 최근 14일 물 횟수와 평균 간격, 최근 4주 메모, 최근 3회 검진의 `status`·`summary`, 요청의 `note`(오늘 메모).
+- 넘기는 내용: 등록된 종의 한국어 이름과 학명(`species_id`가 있을 때), 마지막 물·영양제·분갈이가 며칠 전인지, 최근 14일 물 횟수와 평균 간격, 최근 4주 메모, 최근 3회 검진의 `status`·`summary`, 요청의 `note`(오늘 메모).
 - 응답 형식은 LLM API의 스키마 강제 기능으로 맞춘다.
 - LLM API 키는 Supabase secrets에 두고 Edge Function에서만 읽는다. 모델 이름은 `model`에 남긴다.
 
@@ -725,6 +725,7 @@ supabase.rpc('register_plant', {
 - `needs_more_info`는 `confidence`가 0.6 미만일 때만 보여 준다. 1순위 원인이 `unknown`이면 항상 보여 준다.
 - 흐린 사진은 에러가 아니라 `200`이다. 1순위 원인을 `unknown`으로 하고 `needs_more_info`에 다시 찍을 사진을 적는다.
 - 식물이 아닌 사진은 저장하지 않고 `422 NOT_A_PLANT`를 돌려준다. `message`는 다시 찍어 달라는 미미르 대사다.
+- 사진 속 식물이 등록된 종과 분명히 다르면(다육식물과 고사리처럼 생김새의 큰 갈래가 다를 때) 저장하지 않고 `422 PLANT_MISMATCH`를 돌려준다. `message`는 등록한 식물을 다시 찍어 달라는 미미르 대사다. 등록 때 비슷한 종을 골랐을 수 있으므로 비슷한 식물끼리는 막지 않는다. 종이 없는 반려식물은 확인하지 않는다.
 - 화면에 "참고용 진단" 문구를 항상 함께 표시한다.
 
 | 상태 | code | 상황 |
@@ -733,10 +734,11 @@ supabase.rpc('register_plant', {
 | 401 | `UNAUTHORIZED` | 로그인 토큰이 없거나 유효하지 않음 |
 | 404 | `PLANT_NOT_FOUND` | 내 반려식물이 아니거나 없음 |
 | 422 | `NOT_A_PLANT` | 사진에 식물이 없음. 저장하지 않으며 다시 찍기 안내 |
+| 422 | `PLANT_MISMATCH` | 사진 속 식물이 등록된 종과 분명히 다름. 저장하지 않으며 다시 찍기 안내 |
 | 429 | `DAILY_LIMIT` | 사용자의 하루 검진 한도 초과 |
 | 502 | `HEALTH_CHECK_FAILED` | LLM 서비스 오류 또는 응답 형식 오류 |
 
-한도: 사용자당 하루 5번이다. 오늘(KST) 저장한 내 검진 기록 수가 한도 이상이면 LLM을 부르지 않고 `DAILY_LIMIT`을 돌려준다. `unknown` 결과도 저장되므로 센다. 저장되지 않는 에러(`NOT_A_PLANT` 포함)는 세지 않는다.
+한도: 사용자당 하루 5번이다. 오늘(KST) 저장한 내 검진 기록 수가 한도 이상이면 LLM을 부르지 않고 `DAILY_LIMIT`을 돌려준다. `unknown` 결과도 저장되므로 센다. 저장되지 않는 에러(`NOT_A_PLANT`, `PLANT_MISMATCH` 포함)는 세지 않는다.
 
 H-2 응답:
 
