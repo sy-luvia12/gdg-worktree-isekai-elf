@@ -1,12 +1,16 @@
+import { isRunningInExpoGo } from 'expo';
+import Constants from 'expo-constants';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+
+import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
 
 /** A-1 구글 로그인. 로그인 창을 그냥 닫으면 아무 일도 안 함. */
 export async function signInWithGoogle(): Promise<void> {
   // Expo Go 는 exp://..., 빌드한 앱은 isekaielf://. 둘 다 Supabase Redirect URLs 에 있어야 함.
-  const redirectTo = Linking.createURL('/');
+  const redirectTo = expoGoAndroidUrl() ?? Linking.createURL('/');
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo, skipBrowserRedirect: true },
@@ -24,4 +28,12 @@ export async function signInWithGoogle(): Promise<void> {
 
   const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token });
   if (sessionError) throw sessionError;
+}
+
+// 지금 Expo Go 는 실행 환경을 bare 로 알려서 createURL 이 isekaielf:// 를 만듦.
+// iOS 로그인 창은 그 주소를 직접 가로채 괜찮지만, 안드로이드는 isekaielf:// 를 받을 앱이 없어 로그인 뒤 멈춤.
+// 그래서 안드로이드 Expo Go 에서만 개발 서버 주소로 돌아오게 함.
+function expoGoAndroidUrl(): string | null {
+  const host = Constants.expoConfig?.hostUri;
+  return Platform.OS === 'android' && isRunningInExpoGo() && host ? `exp://${host}/--/` : null;
 }
