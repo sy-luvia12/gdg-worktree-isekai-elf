@@ -6,17 +6,19 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, type PressableStateCallbackType, type StyleProp, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, FadeInDown, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import * as api from '@/api';
 import type { Character } from '@/api';
+import { DialogBox } from '@/components/dialog-box';
 import { PlateButton } from '@/components/plate-button';
 import { Settings } from '@/components/settings';
 import { type LightNode, TreeLight } from '@/components/tree-light';
 import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
 import { CLIMB_HOLD_MS, CLIMB_STEP_MS, climbPath } from '@/utils/climb';
 import { mimirLine } from '@/utils/mimir-line';
+import { displayName } from '@/utils/names';
 import { MIMIR_TALK, pickTalk } from '@/utils/talk';
 
 // 모든 좌표는 디자인 기준(가로 360, 섹션 하나 세로 800) 픽셀. 화면 폭에 맞춰 scale 곱함.
@@ -27,12 +29,10 @@ const img = {
   bgMaster: require('@/assets/images/dummy/background/bg_master.png'), // 360x8400. 7섹션을 세로로 이은 한 장
   bgCamera: require('@/assets/images/dummy/background/bg_camera.png'),
   addFlag: require('@/assets/images/dummy/object/obj_addflag.png'),
-  textBox: require('@/assets/images/dummy/object/obj_textbox.png'),
   backBtn: require('@/assets/images/dummy/object/obj_backbtn.png'),
   careBtn: require('@/assets/images/dummy/object/obj_carebtn.png'),
   flashBtn: require('@/assets/images/dummy/object/obj_flashbtn.png'),
   deleteBtn: require('@/assets/images/dummy/object/obj_deletebtn.png'),
-  careBox: require('@/assets/images/dummy/object/obj_carebox.png'),
   selectBox: require('@/assets/images/dummy/object/obj_selectbox.png'),
   top: require('@/assets/images/dummy/object/obj_top.png'),
   settingBtn: require('@/assets/images/dummy/object/obj_settingbtn.png'),
@@ -67,11 +67,11 @@ const PARENT_ICONS = [
   { id: 'p31', x: 128, y: 437, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p31.png') },
   { id: 'p40', x: 181, y: 383, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p40.png') },
   { id: 'p41', x: 247, y: 377, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p41.png') },
-  { id: 'p55', x: 181, y: 347, size: 32, src: require('@/assets/images/dummy/familytree/parent icon/obj_p55.png') },
+  { id: 'p55', x: 181, y: 347, size: 32, src: require('@/assets/images/dummy/familytree/child icon/obj_c555.png') },
   { id: 'p52', x: 182, y: 268, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p52.png') },
   { id: 'p51', x: 119, y: 331, size: 38, src: require('@/assets/images/dummy/familytree/parent icon/obj_p51.png') },
 ];
-// 얼굴 배지(식물류) 중심 좌표, 지름 24. 목련(c555)은 배지 없음 — 초기 분화군(p55) 원을 누르면 함께 보여줌.
+// 얼굴 배지(식물류) 중심 좌표, 지름 24. 목련(c555)은 배지 자리가 따로 없어 초기 분화군(p55) 원에 얼굴을 그림.
 const CHILD_ICONS = [
   { id: 'c111', x: 80, y: 514, src: require('@/assets/images/dummy/familytree/child icon/obj_c111.png') },
   { id: 'c112', x: 108, y: 508, src: require('@/assets/images/dummy/familytree/child icon/obj_c112.png') },
@@ -93,7 +93,7 @@ const CHILD_ICONS = [
   { id: 'c514', x: 155, y: 304, src: require('@/assets/images/dummy/familytree/child icon/obj_c514.png') },
 ];
 // 메인 캐릭터 선택판(obj_selectbox, 원본 240x540). 가계도가 비석과 같은 크기라 비석 좌표에서 (60,143)만 빼면 됨.
-// 목련은 배지가 없어 초기 분화군(p55) 원으로 고름.
+// 목련은 초기 분화군(p55) 원으로 고름.
 const SELECT = { x: 73, y: 160, w: 213, h: 479, k: 213 / 240 };
 const PICKS = [
   ...CHILD_ICONS.map((c) => ({ ...c, size: 24, char: c.id })),
@@ -388,7 +388,7 @@ export default function WorldScreen() {
           : saved.is_new_character
             ? [
                 { title: '새 캐릭터 해금!', body: '자네와는 처음 만나는 아이로군. 반갑게 맞아 주게.' },
-                { title: ch.name, body: ch.description },
+                { title: displayName(ch), body: ch.description },
               ]
             : [{ title: '미미르', body: '이미 비석에 새겨 둔 가문이로군. 다시 만나니 반갑네.' }]),
       ]);
@@ -465,20 +465,17 @@ export default function WorldScreen() {
     }
   };
 
-  // 부모 노드 상세. 초기 분화군은 배지 없는 목련을 함께 보여줌(모았을 때만)
+  // 부모 노드 상세. 초기 분화군 원은 목련 얼굴이라 목련을 모았으면 다른 얼굴 배지처럼 목련만 보여줌
   const openParent = (id: string) => {
+    if (id === 'p55' && collected.includes('c555')) return openChild('c555');
     const p = byId(id);
-    if (!p) return;
-    const magnolia = byId('c555');
-    setDetail(id === 'p55' && magnolia && collected.includes('c555')
-      ? { name: `${p.name} · ${magnolia.name}`, desc: `${p.description}\n\n${magnolia.description}`, char: CHAR_IMG.c555 }
-      : { name: p.name, desc: p.description });
+    if (p) setDetail({ name: p.name, desc: p.description });
   };
   const openChild = (id: string) => {
     const c = byId(id);
     // 아직 못 모은 식물류는 이름·설명 숨김
     setDetail(c && collected.includes(id)
-      ? { name: c.name, desc: c.description, char: CHAR_IMG[id] }
+      ? { name: displayName(c), desc: c.description, char: CHAR_IMG[id] }
       : { name: '???', desc: '아직 만나지 못한 아이로군. 하층부에서 찾아보게.' });
   };
 
@@ -731,43 +728,23 @@ function Flag({ s, pos, station, y, free, onPress }: { s: number; pos: SharedVal
   );
 }
 
-// obj_textbox.png 에 박힌 "이름"/"텍스트 박스" 글자를 같은 색으로 덮고 그 위에 글자를 씀
 function TextBox({ s, title, body }: { s: number; title: string; body: string }) {
-  const r = at(s);
   return (
-    // 대사가 바뀔 때마다 상자가 살짝 올라오며 다시 나타나, 넘어간 것을 알 수 있게
-    <Animated.View
-      key={`${title}|${body}`}
-      entering={FadeInDown.duration(250)}
-      style={[styles.dialog, { width: 300 * s, height: 270 * s, marginLeft: -150 * s }]}
-    >
-      <Image source={img.textBox} style={StyleSheet.absoluteFill} />
-      <View style={[r(46, 18, 208, 30), styles.cover]}>
-        <Text style={styles.title}>{title}</Text>
-      </View>
-      <View style={[r(15, 71, 270, 177), styles.cover, { padding: 12 * s }]}>
-        <Text style={styles.body}>{body}</Text>
-      </View>
-    </Animated.View>
+    <DialogBox s={s} id={`${title}|${body}`} title={title}>
+      <Text style={styles.body}>{body}</Text>
+    </DialogBox>
   );
 }
 
-// obj_carebox.png: "이름"만 덮어 쓰고, "최근 진료"·"기본 관리 정보"는 그림 글자를 제목으로 그대로 씀
+// 반려식물 진단 박스: 대화창과 같은 상자에 최근 진료와 기본 관리 정보를 나눠 씀
 function CareBox({ s, name, checkup, care }: { s: number; name: string; checkup: string; care: string }) {
-  const r = at(s);
   return (
-    <View style={[styles.dialog, { width: 300 * s, height: 270 * s, marginLeft: -150 * s }]}>
-      <Image source={img.careBox} style={StyleSheet.absoluteFill} />
-      <View style={[r(46, 18, 208, 30), styles.cover]}>
-        <Text style={styles.title}>{name}</Text>
-      </View>
-      <View style={[r(20, 108, 260, 52), styles.center]}>
-        <Text style={styles.body} numberOfLines={2}>{checkup}</Text>
-      </View>
-      <View style={[r(20, 198, 260, 48), styles.center]}>
-        <Text style={styles.body} numberOfLines={2}>{care}</Text>
-      </View>
-    </View>
+    <DialogBox s={s} id={name} title={name} bodyStyle={{ gap: 4 * s }}>
+      <Text style={styles.title}>최근 진료</Text>
+      <Text style={styles.body} numberOfLines={2}>{checkup}</Text>
+      <Text style={[styles.title, { marginTop: 10 * s }]}>기본 관리 정보</Text>
+      <Text style={styles.body} numberOfLines={3}>{care}</Text>
+    </DialogBox>
   );
 }
 
@@ -780,12 +757,9 @@ const styles = StyleSheet.create({
   page: { flex: 1, overflow: 'hidden' },
   dim: { backgroundColor: 'rgba(0,0,0,0.5)' },
   flag: { transformOrigin: 'left bottom' },
-  center: { alignItems: 'center', justifyContent: 'center' },
   detailChar: { position: 'absolute', alignSelf: 'center' }, // 대사창(bottom 32, 높이 270) 바로 위
-  dialog: { position: 'absolute', left: '50%', bottom: 32 },
   careRow: { position: 'absolute', left: '50%', flexDirection: 'row' },
   careBtn: { flex: 1 },
-  cover: { backgroundColor: '#777777', alignItems: 'center', justifyContent: 'center' },
   title: { color: '#fff', fontSize: 16 },
   body: { color: '#fff', fontSize: 15, lineHeight: 22, textAlign: 'center' },
   camBg: { flex: 1, backgroundColor: '#fff' }, // bg_camera 바탕색. 세로로 긴 화면에서 아래 빈 곳 채움

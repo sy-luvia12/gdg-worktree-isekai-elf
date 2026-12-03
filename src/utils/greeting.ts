@@ -1,6 +1,7 @@
 // 먼저 거는 말. 미미르: 날씨 당부 → 오늘의 의뢰. 엘프: 들어왔을 때 가진 아이 하나의 상태나 사실. 모두 하게체.
 import type { Character, CharacterCollection, UserPlantStatus } from '@/api';
 import type { Weather } from '@/api/weather';
+import { PERSONAL_NAMES } from '@/utils/names';
 import { ELF_FACTS } from '@/utils/talk';
 
 /** speaker: 대화창 위에 그릴 이. 'mimir' 또는 식물류 id, 그림이 없으면 null */
@@ -89,7 +90,7 @@ export function elfLine(
   if (!id) return null;
   // 반려식물이 있는 아이는 별명으로 부르고 돌봄 상태를 말함. 돌볼 날이 된 그루가 있으면 그 그루가 먼저
   const state = plantLine(plants.filter((p) => p.character_id === id), today);
-  const title = state?.title ?? characters.find((c) => c.id === id)?.name ?? '';
+  const title = state?.title ?? PERSONAL_NAMES[id] ?? characters.find((c) => c.id === id)?.name ?? '';
   const fact = ELF_FACTS[id];
   if (fact && pickWhat >= 0.5) return { title, body: fact, speaker: id };
   return state ?? { title, body: '왔는가. 오늘은 기분이 좋다네.', speaker: id };
