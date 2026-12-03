@@ -11,7 +11,6 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import * as api from '@/api';
 import type { Character } from '@/api';
-import { Greeting } from '@/components/greeting';
 import { PlateButton } from '@/components/plate-button';
 import { Settings } from '@/components/settings';
 import { type LightNode, TreeLight } from '@/components/tree-light';
@@ -244,7 +243,6 @@ export default function WorldScreen() {
   };
   const [plantMenu, setPlantMenu] = useState<'closed' | 'open' | 'deleting'>('closed'); // 반려식물 진단 박스. deleting = 삭제 확인 중
   const [settings, setSettings] = useState(false); // 설정 깃발로 연 창
-  const [askedMimir, setAskedMimir] = useState(false); // 미미르를 처음 눌러 날씨·의뢰를 들었는지
   const [detail, setDetail] = useState<{ name: string; desc: string; char?: number } | null>(null); // 비석에서 연 상세
 
   useEffect(() => {
@@ -539,8 +537,7 @@ export default function WorldScreen() {
           {/* 샘: 미미르는 bg_master에 그려져 있음. 누르면 한마디 */}
           <Pressable
             style={box(70, 7960, 220, 330)}
-            // 처음 누르면 날씨 당부와 오늘의 의뢰, 그다음부터는 한마디
-            onPress={tap(() => (askedMimir ? setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }) : setAskedMimir(true)))}
+            onPress={tap(() => setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }))}
             disabled={!free}
             accessibilityRole="button"
             accessibilityLabel="미미르"
@@ -673,7 +670,6 @@ export default function WorldScreen() {
           </Animated.View>
         </View>
       </Modal>
-      {askedMimir && <Greeting who="mimir" />}
     </View>
   );
 }

@@ -29,7 +29,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     return (
       <>
         {children}
-        <Greeting key={session.user.id} who="plant" />
+        <Greeting key={session.user.id} />
       </>
     );
   }
