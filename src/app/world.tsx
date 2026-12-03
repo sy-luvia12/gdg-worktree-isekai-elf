@@ -10,6 +10,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import * as api from '@/api';
 import type { Character } from '@/api';
+import { getMainCharacter, setMainCharacter } from '@/api/account';
 import { DialogBox } from '@/components/dialog-box';
 import { PORTRAITS } from '@/components/portraits';
 import { Settings } from '@/components/settings';
@@ -277,8 +278,15 @@ export default function WorldScreen() {
   useEffect(() => {
     if (plants.length) saveSeats(plants);
   }, [plants]);
-  // 홈 메인 캐릭터. ponytail: 저장할 API 칸이 없어 메모리에만(src/api/README.md 'API에 없는 값' 참고).
+  // 홈 메인 캐릭터. 서버 profiles 에 저장해 다시 로그인해도 그대로. 아직 안 골랐으면 c413
   const [mainChar, setMainChar] = useState('c413');
+  useEffect(() => {
+    getMainCharacter().then((c) => c && setMainChar(c)).catch(() => {});
+  }, []);
+  const pickMain = (c: string) => {
+    setMainChar(c);
+    setMainCharacter(c).catch(() => {}); // 못 저장해도 지금 화면은 바뀜
+  };
   const [picking, setPicking] = useState(false); // 메인 캐릭터 고르는 중
   const [talk, setTalk] = useState<{ title: string; body: string; speaker?: string } | null>(null); // 눌러서 듣는 말. speaker 가 있으면 화면을 어둡게 하고 그 캐릭터를 띄움
   const [lastTalk, setLastTalk] = useState<string | null>(null); // 같은 말이 잇달아 나오지 않게
@@ -653,7 +661,7 @@ export default function WorldScreen() {
             <Pressable style={box(SELECT.x, SELECT.y, SELECT.w, SELECT.h)}>
               <Image source={img.selectBox} style={StyleSheet.absoluteFill} />
               {PICKS.filter((p) => collected.includes(p.char)).map((p) => (
-                <Pressable key={p.char} style={shrink(box(p.x, p.y, p.size, p.size))} hitSlop={HIT} onPress={() => { setMainChar(p.char); setPicking(false); }}>
+                <Pressable key={p.char} style={shrink(box(p.x, p.y, p.size, p.size))} hitSlop={HIT} onPress={() => { pickMain(p.char); setPicking(false); }}>
                   <Image source={p.src} style={StyleSheet.absoluteFill} />
                 </Pressable>
               ))}
