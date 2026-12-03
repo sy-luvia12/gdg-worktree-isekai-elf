@@ -11,8 +11,12 @@ export default function StartScreen() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <Image source={require('@/assets/images/dummy/start/base.png')} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {/* 로고 그림자: 같은 그림을 검게 칠해 흐리게 깔아 사방으로 번지게 (iOS·안드로이드 똑같이 보임) */}
+      <Image source={require('@/assets/images/dummy/start/obj_logo.png')} tintColor="#000" blurRadius={12} style={[styles.center, { width: 360 * s, height: 100 * s, marginLeft: -180 * s, marginTop: -50 * s, opacity: 0.6 }]} />
+      <Image source={require('@/assets/images/dummy/start/obj_logo.png')} style={[styles.center, { width: 360 * s, height: 100 * s, marginLeft: -180 * s, marginTop: -50 * s }]} />
+      {/* 로고 아래 */}
       <Pressable
-        style={({ pressed }) => [styles.center, { width: 160 * s, height: 40 * s, marginLeft: -80 * s, marginTop: -20 * s }, pressed && { transform: [{ scale: 0.95 }] }]}
+        style={({ pressed }) => [styles.center, { width: 160 * s, height: 40 * s, marginLeft: -80 * s, marginTop: 64 * s }, pressed && { transform: [{ scale: 0.95 }] }]}
         onPress={() => router.replace('/world')}
       >
         <Image source={require('@/assets/images/dummy/start/loginbtn.png')} style={StyleSheet.absoluteFill} />
