@@ -245,15 +245,8 @@ const HIT = 4; // 비석 아이콘이 작아 누르는 범위만 넓힘(px)
 const EYE_W = 1200; // bg_camera 폭(1200×800). 멈추면 왼쪽 360만 보임
 const PLANT = 156; // 반려식물 아이콘 크기(디자인 px)
 
-// 투어 스포트라이트가 실제로 비출 자리(디자인 px). 손으로 어림한 숫자 대신, 실제 아이콘·자리 좌표에서 바운딩 박스를 계산해
-// 투명 마커 View를 그 자리에 두고, 화면에 그려진 뒤 측정(measureInWindow)해서 쓴다 — 아이콘 좌표가 바뀌어도 같이 맞음.
-const STONE_BOUNDS = (() => {
-  const x1 = Math.min(...PARENT_ICONS.map((p) => p.x - p.size / 2), ...CHILD_ICONS.map((c) => c.x - 12));
-  const y1 = Math.min(...PARENT_ICONS.map((p) => p.y - p.size / 2), ...CHILD_ICONS.map((c) => c.y - 12));
-  const x2 = Math.max(...PARENT_ICONS.map((p) => p.x + p.size / 2), ...CHILD_ICONS.map((c) => c.x + 12));
-  const y2 = Math.max(...PARENT_ICONS.map((p) => p.y + p.size / 2), ...CHILD_ICONS.map((c) => c.y + 12));
-  return { x: STONE.x + x1, y: STONE.y + y1, w: x2 - x1, h: y2 - y1 };
-})();
+// 투어 스포트라이트가 실제로 비출 자리(디자인 px). 손으로 어림한 숫자 대신, 실제 자리 좌표에서 바운딩 박스를 계산해
+// 투명 마커 View를 그 자리에 두고, 화면에 그려진 뒤 측정(measureInWindow)해서 쓴다 — 자리 좌표가 바뀌어도 같이 맞음.
 const TREE_BOUNDS = (() => {
   const xs = SPOTS.map(([x]) => x);
   const ys = SPOTS.map(([, y]) => y);
@@ -262,10 +255,13 @@ const TREE_BOUNDS = (() => {
   return { x: x1, y: y1, w: Math.max(...xs) + PLANT - x1, h: Math.max(...ys) + PLANT - y1 };
 })();
 
-// 투어가 비출 수 있는 자리들. 실제 뷰에 ref를 달아 두고 measureInWindow로 window 기준 (x,y,width,height)를 잰다.
-type TourTarget = 'homeFlag' | 'topFlag' | 'queen' | 'stone' | 'mimir' | 'treeSpots';
+// 투어가 비출 수 있는 자리들. 상층부 깃발·여신님·미미르·나무 자리는 실제 뷰에 ref를 달아 measureInWindow로 재고,
+// 홈 깃발·비석은 기울어진·흩어진 그림이라 측정이 어긋나 화면 비율로 직접 잰 값(사용자 실측)을 씀.
+type TourTarget = 'topFlag' | 'queen' | 'mimir' | 'treeSpots';
 type Rect = { x: number; y: number; width: number; height: number };
 type Measurable = { measureInWindow: (cb: (x: number, y: number, width: number, height: number) => void) => void };
+// 화면 비율(0~1)로 잰 고정 자리. bottom 이 없으면 대화창 이름판 윗줄까지 내려감(그 뒤로 들어가 보이게).
+type PercentRect = { left: number; top: number; width: number; bottom?: number };
 
 export default function WorldScreen() {
   const { width, height } = useWindowDimensions();
@@ -278,14 +274,14 @@ export default function WorldScreen() {
   // 투어가 멈추는 역과, 그 역에서 밝혀 둘 타겟. target 이 없으면 화면 전체를 그냥 어둡게.
   // TOUR_LINES(대사)와 순서를 맞춘다: 검은 화면 첫마디 → 홈 깃발 → 상층부 깃발 → 홈의 여신님 → 비석 → 미미르 → 상층부 나무 자리 → 홈으로 돌아와 마무리.
   // boxBottom: 대화창이 밝힌 곳을 가리면 대화창 아래 끝을 화면 위에서 이 높이(디자인 px)에 둠. black: 화면을 완전히 까맣게
-  const TOUR: { station: number; target: TourTarget | null; boxBottom?: number; black?: boolean }[] = [
+  const TOUR: { station: number; target: TourTarget | null; percent?: PercentRect; topPercent?: number; boxBottom?: number; black?: boolean }[] = [
     { station: Y.home, target: null, black: true },
-    { station: Y.home, target: 'homeFlag' },
+    { station: Y.home, target: null, percent: { left: 0, top: 0.188, width: 0.443, bottom: 0.544 } }, // 까마귀 깃발
     { station: Y.top, target: 'topFlag', boxBottom: 495 }, // 왼쪽 아래 화분 깃발을 가리지 않게 대화창을 위로
     { station: Y.home, target: 'queen' },
-    { station: Y.stone, target: 'stone' },
+    { station: Y.stone, target: null, percent: { left: 0.155, top: 0.187, width: 0.679 } }, // 비석(도감)
     { station: mimirY, target: 'mimir' },
-    { station: Y.top, target: 'treeSpots' },
+    { station: Y.top, target: 'treeSpots', topPercent: 0.102 }, // 나무 꼭대기가 실측 박스 밖에서 가려져, 윗변만 실측(화면 높이 10.2%)으로 올림
     { station: Y.home, target: null },
   ];
 
@@ -344,17 +340,13 @@ export default function WorldScreen() {
   const [spotlightRect, setSpotlightRect] = useState<Rect | null>(null); // 방금 잰 타겟의 window 기준 좌표
   // 타겟마다 고정된 ref 객체를 하나씩 둠(콜백 ref 대신). 렌더마다 새 함수를 안 만들어야 refs-during-render 경고가 안 남.
   // View·Pressable·Animated.View가 저마다 다른 네이티브 ref 타입이라 any로 받고, 쓸 때만 Measurable로 본다.
-  const homeFlagRef = useRef<any>(null);
   const topFlagRef = useRef<any>(null);
   const queenRef = useRef<any>(null);
-  const stoneRef = useRef<any>(null);
   const mimirRef = useRef<any>(null);
   const treeSpotsRef = useRef<any>(null);
   const targetRefs: Record<TourTarget, React.RefObject<any>> = {
-    homeFlag: homeFlagRef,
     topFlag: topFlagRef,
     queen: queenRef,
-    stone: stoneRef,
     mimir: mimirRef,
     treeSpots: treeSpotsRef,
   };
@@ -375,9 +367,23 @@ export default function WorldScreen() {
   };
   const free = step === 'idle' && !detail && !picking && !talk && !settings && plantMenu === 'closed' && tour === null; // 떠 있는 창이 없어 화면을 움직일 수 있음
 
-  // i 단계의 실제 타겟을 재서(없으면 못 잰 것으로 보고 전체 어둡게) 대사를 보여줌. 그려지기 전이면 잠깐 뒤 다시 시도.
+  // 대화창(DialogBox) 이름판 윗줄의 화면 y. DialogBox는 화면 바닥에서 32(고정 px) 위, 높이 270*s, 이름판은 그 안 y=19*s
+  const namePlateTop = height - 32 - 270 * s + 19 * s;
+
+  // i 단계를 보여줌. percent 가 있으면 화면 비율로 바로 계산하고, target 이 있으면 실제 뷰를 재서(그려지기 전이면 잠깐 뒤 다시 시도) 쓴다.
   const measureAndShow = (i: number, attempt = 0) => {
-    const target = TOUR[i]?.target;
+    const step = TOUR[i];
+    if (!step) return;
+    if (step.percent) {
+      const { left, top, width: w, bottom } = step.percent;
+      const x = left * width;
+      const y = top * height;
+      const h = (bottom !== undefined ? bottom * height : namePlateTop) - y;
+      setSpotlightRect({ x, y, width: w * width, height: Math.max(0, h) });
+      setTourReady(true);
+      return;
+    }
+    const target = step.target;
     if (!target) {
       setSpotlightRect(null);
       setTourReady(true);
@@ -392,8 +398,11 @@ export default function WorldScreen() {
       }
       return;
     }
-    node.measureInWindow((x, y, width, height) => {
-      setSpotlightRect({ x, y, width, height });
+    node.measureInWindow((mx, my, mw, mh) => {
+      // topPercent 가 있으면 윗변만 화면 비율로 덮어씀(아랫변은 그대로 둬서 실측값을 유지). 나무 꼭대기가 박스 밖에서 가려지던 문제용.
+      const y = step.topPercent !== undefined ? step.topPercent * height : my;
+      const h = step.topPercent !== undefined ? my + mh - y : mh;
+      setSpotlightRect({ x: mx, y, width: mw, height: Math.max(0, h) });
       setTourReady(true);
     });
   };
@@ -728,8 +737,6 @@ export default function WorldScreen() {
               {collected.includes(c.id) && <Image source={c.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
-          {/* 투어가 비석 전체를 비출 때 재는 투명 마커. 아이콘들의 실제 바운딩 박스(STONE_BOUNDS)라 숫자를 따로 어림하지 않음 */}
-          <View ref={stoneRef} pointerEvents="none" style={box(STONE_BOUNDS.x, STONE_BOUNDS.y, STONE_BOUNDS.w, STONE_BOUNDS.h)} />
           {liquid && <TreeLiquid s={s} holes={liquid} delay={SLIDE_MS} draining={draining} shade={{ top: Y.stone, height: H + 100 }} />}
           {/* 작게 시작해 커지며 나타남. 새 식물류는 미미르의 첫 말(가문) 다음, "처음 만나는 아이"에서 등장 */}
           {step === 'result' && !filling && !draining && result && (!liquid || lines.length < 3) && (
@@ -750,7 +757,7 @@ export default function WorldScreen() {
         </Animated.View>
           {/* 상층부 깃발(화분 문양) = 반려식물 등록, 홈 깃발(까마귀 문양) = 식물 수집 */}
           <Flag s={s} pos={pos} station={Y.top} y={502} w={149} h={321} source={img.careFlag} free={free} onPress={startRegister} targetRef={topFlagRef} />
-          <Flag s={s} pos={pos} station={Y.home} y={128} w={149} h={321} source={img.addFlag} free={free} onPress={() => openCamera('collect')} targetRef={homeFlagRef} />
+          <Flag s={s} pos={pos} station={Y.home} y={128} w={149} h={321} source={img.addFlag} free={free} onPress={() => openCamera('collect')} />
         </View>
       </GestureDetector>
 

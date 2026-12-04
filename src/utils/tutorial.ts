@@ -17,7 +17,7 @@ export const TOUR_LINES = [
 
 // ponytail: 폰에만 저장(기기마다 다시 보여줌). 기기 간 맞추려면 profiles 에 칸을 추가해야 함.
 // v3: 테스트 중 "봤음"으로 저장된 기기가 있어 키를 바꿔 다시 리셋함.
-const SEEN_KEY = 'tutorialSeenV3';
+const SEEN_KEY = 'tutorialSeenV9';
 
 export const isTutorialSeen = (): boolean => globalThis.localStorage?.getItem(SEEN_KEY) === '1';
 export const markTutorialSeen = (): void => globalThis.localStorage?.setItem(SEEN_KEY, '1');
