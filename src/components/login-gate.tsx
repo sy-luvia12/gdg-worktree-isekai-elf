@@ -9,6 +9,7 @@ import { Greeting } from '@/components/greeting';
 import { StartComic } from '@/components/start-comic';
 import { StartScreen } from '@/components/start-screen';
 import { allReady, startReady } from '@/utils/preload';
+import { isTutorialSeen, setTutorialEligible, watchTourDone } from '@/utils/tutorial';
 
 // 시작 화면 그림을 다 받을 때까지 스플래시를 띄워 둠
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -25,12 +26,17 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [intro, setIntro] = useState(false); // 이야기 만화를 보여 주는 중
+  const [waitTour, setWaitTour] = useState(false); // 투어 대상이면 투어가 끝날 때까지 접속 인사를 미룸
   const [startLoaded, setStartLoaded] = useState(false);
   const [allLoaded, setAllLoaded] = useState(false); // 안쪽 화면 그림까지 다 받았는지
 
   useEffect(() => {
     startReady.then(() => setStartLoaded(true));
     allReady.then(() => setAllLoaded(true));
+  }, []);
+  useEffect(() => {
+    watchTourDone(() => setWaitTour(false));
+    return () => watchTourDone(null);
   }, []);
   const shown = session !== undefined && startLoaded;
   useEffect(() => {
@@ -54,8 +60,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
     return (
       <>
         {children}
-        {/* 방금 로그인했으면 이야기 만화부터. 끝나고 배경이 걷히면 그 아래 화면과 인사 */}
-        {intro ? <StartComic onDone={() => setIntro(false)} /> : <Greeting key={session.user.id} />}
+        {/* 방금 로그인했으면 이야기 만화 → (투어 대상이면) 조작법 투어 → 접속 인사 순서. 투어는 world.tsx가 그 안의 화면에 맞춰 직접 보여줌 */}
+        {intro ? (
+          <StartComic onDone={() => { setIntro(false); setWaitTour(!isTutorialSeen()); }} />
+        ) : waitTour ? null : (
+          <Greeting key={session.user.id} />
+        )}
       </>
     );
   }
@@ -67,13 +77,17 @@ export function LoginGate({ children }: { children: ReactNode }) {
     if (busy) return;
     setBusy(true); // entered 보다 먼저: 같은 렌더에서 entered 만 켜지면 이전 세션으로 월드가 그려짐
     setEntered(true);
+    setTutorialEligible(false); // 매번 기본은 대상 아님으로. 전에 둘러보기 등으로 켜져 있던 값이 남지 않게
     if (session && !guest && !session.user.is_anonymous) return setBusy(false);
     setMessage('');
     try {
       await signIn();
-      // 처음 가입한 사람만 만화부터(구글·둘러보기 둘 다). 둘러보기는 늘 새 익명 계정이라 매번 나옴
+      // 처음 가입한 사람만 만화부터(구글·둘러보기 둘 다). 둘러보기는 늘 새 익명 계정이라 매번 나옴.
+      // 조작법 투어도 이 두 경우에만 보여야 해서, world.tsx가 마운트되기 전에 미리 적어 둔다.
       const { data } = await supabase.auth.getUser();
-      setIntro(isNewUser(data.user));
+      const isNew = isNewUser(data.user);
+      setTutorialEligible(isNew);
+      setIntro(isNew);
     } catch (e) {
       console.warn(e);
       setMessage('로그인하지 못했어요. 다시 해 주세요.');

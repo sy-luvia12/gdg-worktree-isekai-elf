@@ -21,6 +21,7 @@ import { drainTotal, fillDuration, type Hole } from '@/utils/liquid';
 import { againLine, mimirLine, unlockLine } from '@/utils/mimir-line';
 import { displayName } from '@/utils/names';
 import { MIMIR_TALK, pickTalk } from '@/utils/talk';
+import { isTutorialSeen, markTutorialSeen, notifyTourDone, TOUR_LINES, tutorialEligible } from '@/utils/tutorial';
 
 // 모든 좌표는 디자인 기준(가로 360, 섹션 하나 세로 800) 픽셀. 화면 폭에 맞춰 scale 곱함.
 const W = 360;
@@ -251,6 +252,18 @@ export default function WorldScreen() {
   const stops = [Y.top, Y.home, Y.stone, mimirY];
   const box = at(s);
 
+  // 투어가 멈추는 역과, 그 역에서 밝혀 둘 영역(화면 기준 디자인 px, s 곱하기 전). rect 가 없으면 화면 전체를 그냥 어둡게.
+  // TOUR_LINES(대사)와 순서를 맞춘다: 홈 깃발 → 상층부 깃발 → 홈의 여신님 → 비석 → 미미르 → 상층부 나무 자리 → 홈으로 돌아와 마무리.
+  const TOUR: { station: number; rect: { x: number; y: number; w: number; h: number } | null }[] = [
+    { station: Y.home, rect: { x: -20, y: 128, w: 149, h: 321 } },
+    { station: Y.top, rect: { x: -20, y: 502, w: 149, h: 321 } },
+    { station: Y.home, rect: { x: 57, y: 282, w: 257, h: 257 } },
+    { station: Y.stone, rect: { x: 50, y: 155, w: 270, h: 460 } },
+    { station: mimirY, rect: { x: 70, y: 7960 - mimirY, w: 220, h: 330 } },
+    { station: Y.top, rect: { x: -20, y: 100, w: 400, h: 360 } },
+    { station: Y.home, rect: null },
+  ];
+
   const [step, setStep] = useState<Step>('idle');
   // collect = 하층부 + 깃발(식물 수집), register = 상층부 + 깃발(반려 식물 등록), checkup = 상층부 내 식물 건강검진
   const [mode, setMode] = useState<Mode>('collect');
@@ -298,6 +311,11 @@ export default function WorldScreen() {
   const [plantMenu, setPlantMenu] = useState<'closed' | 'open' | 'deleting'>('closed'); // 반려식물 진단 박스. deleting = 삭제 확인 중
   const [settings, setSettings] = useState(false); // 설정 깃발로 연 창
   const [detail, setDetail] = useState<{ name: string; desc: string; char?: number } | null>(null); // 비석에서 연 상세
+  // 투어 대상(처음 로그인·로그인 없이 둘러보기)이고 아직 못 봤으면 처음부터 투어 1단계로 시작.
+  // login-gate가 이야기 만화 다음에 접속 인사를 미뤄 두므로, 그 사이에 이 화면이 드러나며 투어가 보임.
+  const runTour = tutorialEligible && !isTutorialSeen();
+  const [tour, setTour] = useState<number | null>(() => (runTour ? 0 : null));
+  const [tourReady, setTourReady] = useState(runTour);
 
   useEffect(() => {
     api.getCharacters().then(setCharacters);
@@ -307,12 +325,32 @@ export default function WorldScreen() {
   const byId = (id: string | null) => characters.find((ch) => ch.id === id);
 
   // pos = 지금 화면 맨 위가 bg_master의 몇 px(디자인 기준)인지. 직접 애니메이션해서 속도·끝맺음을 제어.
-  const pos = useSharedValue(0);
+  // 투어 대상이면 처음부터 홈에서 시작(투어 1단계가 홈이라, 마운트 때 따로 움직이지 않게)
+  const pos = useSharedValue(runTour ? Y.home : Y.top);
   const start = useSharedValue(0);
   const goTo = (y: number) => {
     pos.value = withTiming(y, { duration: SLIDE_MS, easing: Easing.inOut(Easing.cubic) });
   };
-  const free = step === 'idle' && !detail && !picking && !talk && !settings && plantMenu === 'closed'; // 떠 있는 창이 없어 화면을 움직일 수 있음
+  const free = step === 'idle' && !detail && !picking && !talk && !settings && plantMenu === 'closed' && tour === null; // 떠 있는 창이 없어 화면을 움직일 수 있음
+
+  // 투어의 한 단계로 이동: 그 역까지 미끄러지고, 다 멈춘 뒤에 대사를 보여줌(미리 보여주면 그림이 움직이는 동안 글이 떠 있어 어색함)
+  const goToTourStep = (i: number) => {
+    setTour(i);
+    setTourReady(false);
+    goTo(TOUR[i].station);
+    setTimeout(() => setTourReady(true), SLIDE_MS);
+  };
+  const finishTour = () => {
+    markTutorialSeen();
+    setTour(null);
+    notifyTourDone(); // login-gate가 미뤄 둔 접속 인사를 이제 보여주게 함
+  };
+  const nextTourStep = () => {
+    if (tour === null) return;
+    if (tour + 1 < TOUR.length) goToTourStep(tour + 1);
+    else finishTour();
+  };
+  const skipTour = finishTour;
   // 지하철처럼: 살짝 튕기거나 조금만 끌어도 옆 역으로, 아니면 제자리. 한 번에 한 역만.
   const pan = usePanGesture({
     enabled: free,
@@ -698,6 +736,20 @@ export default function WorldScreen() {
           <TextBox s={s} title={detail.name} body={detail.desc} />
         </Pressable>
       )}
+      {/* 처음 들어온 사람에게 조작법을 보여주는 투어. 설명하는 자리만 밝게 두고 나머지는 어둡게, 눌러서 다음으로 */}
+      {tour !== null && tourReady && (
+        <Pressable style={StyleSheet.absoluteFill} onPress={nextTourStep} accessibilityRole="button" accessibilityLabel="다음">
+          {TOUR[tour].rect ? (
+            <TourSpotlight width={width} height={height} s={s} rect={TOUR[tour].rect} />
+          ) : (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim]} />
+          )}
+          <TextBox s={s} title="미미르" body={TOUR_LINES[tour]} />
+          <Pressable style={[styles.tourSkip, { top: 48 * s }]} onPress={skipTour} accessibilityRole="button" accessibilityLabel="투어 건너뛰기">
+            <Text style={styles.tourSkipLabel}>건너뛰기</Text>
+          </Pressable>
+        </Pressable>
+      )}
 
       <Modal visible={step === 'camera'} transparent animationType="none" onShow={onEyeShow} onRequestClose={closeCamera}>
         <View style={styles.page}>
@@ -849,6 +901,25 @@ function Flag({ s, pos, station, y, w, h, source, free, onPress }: {
   );
 }
 
+// 투어 중 설명하는 자리만 밝게 두고 나머지를 어둡게. RN엔 구멍 뚫린 사각형이 없어 둘레 4장으로 감싼다.
+function TourSpotlight({ width, height, s, rect }: { width: number; height: number; s: number; rect: { x: number; y: number; w: number; h: number } }) {
+  const x = Math.max(0, rect.x * s);
+  const y = Math.max(0, rect.y * s);
+  const right = Math.min(width, (rect.x + rect.w) * s);
+  const bottom = Math.min(height, (rect.y + rect.h) * s);
+  const w = Math.max(0, right - x);
+  const h = Math.max(0, bottom - y);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={[styles.dim, { position: 'absolute', left: 0, top: 0, width, height: y }]} />
+      <View style={[styles.dim, { position: 'absolute', left: 0, top: y + h, width, height: Math.max(0, height - (y + h)) }]} />
+      <View style={[styles.dim, { position: 'absolute', left: 0, top: y, width: x, height: h }]} />
+      <View style={[styles.dim, { position: 'absolute', left: x + w, top: y, width: Math.max(0, width - (x + w)), height: h }]} />
+      <View style={[styles.spotlightBorder, { left: x, top: y, width: w, height: h }]} />
+    </View>
+  );
+}
+
 function TextBox({ s, title, body }: { s: number; title: string; body: string }) {
   return (
     <DialogBox s={s} id={`${title}|${body}`} title={title}>
@@ -898,6 +969,9 @@ const styles = StyleSheet.create({
   plant: { position: 'absolute' },
   page: { flex: 1, overflow: 'hidden' },
   dim: { backgroundColor: 'rgba(0,0,0,0.5)' },
+  spotlightBorder: { position: 'absolute', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 8 },
+  tourSkip: { position: 'absolute', right: 16, paddingHorizontal: 10, paddingVertical: 6 },
+  tourSkipLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 13, textDecorationLine: 'underline' },
   flag: { transformOrigin: 'left bottom' },
   detailChar: { position: 'absolute', alignSelf: 'center' }, // 대사창(bottom 32, 높이 270) 바로 위
   careBox: { position: 'absolute', left: '50%', bottom: 32 }, // 대화창과 같은 바닥 높이
