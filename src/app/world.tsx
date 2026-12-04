@@ -14,6 +14,7 @@ import { getMainCharacter, setMainCharacter } from '@/api/account';
 import { DialogBox } from '@/components/dialog-box';
 import { PORTRAITS } from '@/components/portraits';
 import { Settings } from '@/components/settings';
+import { Sky } from '@/components/sky';
 import { TreeLiquid } from '@/components/tree-liquid';
 import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
 import { CLIMB_HOLD_MS, climbPath } from '@/utils/climb';
@@ -709,6 +710,7 @@ export default function WorldScreen() {
       <GestureDetector gesture={pan}>
         <View style={styles.page}>
         <Animated.View style={[{ height: MASTER_H * s }, slide]}>
+          <Sky s={s} />
           <Image source={img.bgMaster} style={box(0, 0, W, MASTER_H)} />
 
           {/* 상층부 */}
