@@ -244,6 +244,28 @@ const HIT = 4; // 비석 아이콘이 작아 누르는 범위만 넓힘(px)
 const EYE_W = 1200; // bg_camera 폭(1200×800). 멈추면 왼쪽 360만 보임
 const PLANT = 156; // 반려식물 아이콘 크기(디자인 px)
 
+// 투어 스포트라이트가 실제로 비출 자리(디자인 px). 손으로 어림한 숫자 대신, 실제 아이콘·자리 좌표에서 바운딩 박스를 계산해
+// 투명 마커 View를 그 자리에 두고, 화면에 그려진 뒤 측정(measureInWindow)해서 쓴다 — 아이콘 좌표가 바뀌어도 같이 맞음.
+const STONE_BOUNDS = (() => {
+  const x1 = Math.min(...PARENT_ICONS.map((p) => p.x - p.size / 2), ...CHILD_ICONS.map((c) => c.x - 12));
+  const y1 = Math.min(...PARENT_ICONS.map((p) => p.y - p.size / 2), ...CHILD_ICONS.map((c) => c.y - 12));
+  const x2 = Math.max(...PARENT_ICONS.map((p) => p.x + p.size / 2), ...CHILD_ICONS.map((c) => c.x + 12));
+  const y2 = Math.max(...PARENT_ICONS.map((p) => p.y + p.size / 2), ...CHILD_ICONS.map((c) => c.y + 12));
+  return { x: STONE.x + x1, y: STONE.y + y1, w: x2 - x1, h: y2 - y1 };
+})();
+const TREE_BOUNDS = (() => {
+  const xs = SPOTS.map(([x]) => x);
+  const ys = SPOTS.map(([, y]) => y);
+  const x1 = Math.min(...xs);
+  const y1 = Math.min(...ys);
+  return { x: x1, y: y1, w: Math.max(...xs) + PLANT - x1, h: Math.max(...ys) + PLANT - y1 };
+})();
+
+// 투어가 비출 수 있는 자리들. 실제 뷰에 ref를 달아 두고 measureInWindow로 window 기준 (x,y,width,height)를 잰다.
+type TourTarget = 'homeFlag' | 'topFlag' | 'queen' | 'stone' | 'mimir' | 'treeSpots';
+type Rect = { x: number; y: number; width: number; height: number };
+type Measurable = { measureInWindow: (cb: (x: number, y: number, width: number, height: number) => void) => void };
+
 export default function WorldScreen() {
   const { width, height } = useWindowDimensions();
   const s = width / W;
@@ -252,16 +274,16 @@ export default function WorldScreen() {
   const stops = [Y.top, Y.home, Y.stone, mimirY];
   const box = at(s);
 
-  // 투어가 멈추는 역과, 그 역에서 밝혀 둘 영역(화면 기준 디자인 px, s 곱하기 전). rect 가 없으면 화면 전체를 그냥 어둡게.
+  // 투어가 멈추는 역과, 그 역에서 밝혀 둘 타겟. target 이 없으면 화면 전체를 그냥 어둡게.
   // TOUR_LINES(대사)와 순서를 맞춘다: 홈 깃발 → 상층부 깃발 → 홈의 여신님 → 비석 → 미미르 → 상층부 나무 자리 → 홈으로 돌아와 마무리.
-  const TOUR: { station: number; rect: { x: number; y: number; w: number; h: number } | null }[] = [
-    { station: Y.home, rect: { x: -20, y: 128, w: 149, h: 321 } },
-    { station: Y.top, rect: { x: -20, y: 502, w: 149, h: 321 } },
-    { station: Y.home, rect: { x: 57, y: 282, w: 257, h: 257 } },
-    { station: Y.stone, rect: { x: 50, y: 155, w: 270, h: 460 } },
-    { station: mimirY, rect: { x: 70, y: 7960 - mimirY, w: 220, h: 330 } },
-    { station: Y.top, rect: { x: -20, y: 100, w: 400, h: 360 } },
-    { station: Y.home, rect: null },
+  const TOUR: { station: number; target: TourTarget | null }[] = [
+    { station: Y.home, target: 'homeFlag' },
+    { station: Y.top, target: 'topFlag' },
+    { station: Y.home, target: 'queen' },
+    { station: Y.stone, target: 'stone' },
+    { station: mimirY, target: 'mimir' },
+    { station: Y.top, target: 'treeSpots' },
+    { station: Y.home, target: null },
   ];
 
   const [step, setStep] = useState<Step>('idle');
@@ -315,7 +337,24 @@ export default function WorldScreen() {
   // login-gate가 이야기 만화 다음에 접속 인사를 미뤄 두므로, 그 사이에 이 화면이 드러나며 투어가 보임.
   const runTour = tutorialEligible && !isTutorialSeen();
   const [tour, setTour] = useState<number | null>(() => (runTour ? 0 : null));
-  const [tourReady, setTourReady] = useState(runTour);
+  const [tourReady, setTourReady] = useState(false); // 타겟을 실제로 잰 뒤에만 켬(그 전엔 대사·스포트라이트를 안 보여줌)
+  const [spotlightRect, setSpotlightRect] = useState<Rect | null>(null); // 방금 잰 타겟의 window 기준 좌표
+  // 타겟마다 고정된 ref 객체를 하나씩 둠(콜백 ref 대신). 렌더마다 새 함수를 안 만들어야 refs-during-render 경고가 안 남.
+  // View·Pressable·Animated.View가 저마다 다른 네이티브 ref 타입이라 any로 받고, 쓸 때만 Measurable로 본다.
+  const homeFlagRef = useRef<any>(null);
+  const topFlagRef = useRef<any>(null);
+  const queenRef = useRef<any>(null);
+  const stoneRef = useRef<any>(null);
+  const mimirRef = useRef<any>(null);
+  const treeSpotsRef = useRef<any>(null);
+  const targetRefs: Record<TourTarget, React.RefObject<any>> = {
+    homeFlag: homeFlagRef,
+    topFlag: topFlagRef,
+    queen: queenRef,
+    stone: stoneRef,
+    mimir: mimirRef,
+    treeSpots: treeSpotsRef,
+  };
 
   useEffect(() => {
     api.getCharacters().then(setCharacters);
@@ -333,13 +372,46 @@ export default function WorldScreen() {
   };
   const free = step === 'idle' && !detail && !picking && !talk && !settings && plantMenu === 'closed' && tour === null; // 떠 있는 창이 없어 화면을 움직일 수 있음
 
-  // 투어의 한 단계로 이동: 그 역까지 미끄러지고, 다 멈춘 뒤에 대사를 보여줌(미리 보여주면 그림이 움직이는 동안 글이 떠 있어 어색함)
+  // i 단계의 실제 타겟을 재서(없으면 못 잰 것으로 보고 전체 어둡게) 대사를 보여줌. 그려지기 전이면 잠깐 뒤 다시 시도.
+  const measureAndShow = (i: number, attempt = 0) => {
+    const target = TOUR[i]?.target;
+    if (!target) {
+      setSpotlightRect(null);
+      setTourReady(true);
+      return;
+    }
+    const node = targetRefs[target].current as Measurable | null;
+    if (!node) {
+      if (attempt < 10) setTimeout(() => measureAndShow(i, attempt + 1), 50);
+      else {
+        setSpotlightRect(null);
+        setTourReady(true);
+      }
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setSpotlightRect({ x, y, width, height });
+      setTourReady(true);
+    });
+  };
+  // 투어의 한 단계로 이동: 그 역까지 미끄러지고, 다 멈춘 뒤에 타겟을 재서 대사를 보여줌
+  // (미리 보여주면 그림이 움직이는 동안 글이 떠 있어 어색하고, 다 멈추기 전에 재면 구 위치가 잡힘)
   const goToTourStep = (i: number) => {
     setTour(i);
     setTourReady(false);
     goTo(TOUR[i].station);
-    setTimeout(() => setTourReady(true), SLIDE_MS);
+    setTimeout(() => measureAndShow(i), SLIDE_MS);
   };
+  // 1단계는 화면이 이미 그 역에서 시작해 움직이지 않으므로, 마운트 뒤 한 번만 재서 보여줌
+  useEffect(() => {
+    if (runTour) measureAndShow(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // 화면 크기가 바뀌면(회전 등) 지금 보여주는 타겟도 다시 잼
+  useEffect(() => {
+    if (tour !== null) measureAndShow(tour);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width, height]);
   const finishTour = () => {
     markTutorialSeen();
     setTour(null);
@@ -619,6 +691,8 @@ export default function WorldScreen() {
           <Image source={img.bgMaster} style={box(0, 0, W, MASTER_H)} />
 
           {/* 상층부 */}
+          {/* 투어가 나무 자리 전체를 비출 때 재는 투명 마커. 실제 자리 좌표(SPOTS)로 계산해서 자리가 바뀌어도 같이 맞음 */}
+          <View ref={treeSpotsRef} pointerEvents="none" style={box(TREE_BOUNDS.x, Y.top + TREE_BOUNDS.y, TREE_BOUNDS.w, TREE_BOUNDS.h)} />
           {plants.map((p) => (
             <Plant key={p.id} s={s} plant={p} free={free} onPress={() => { setPlantId(p.id); setPlantMenu('open'); }} onMove={(to) => movePlant(p.id, to)} />
           ))}
@@ -626,7 +700,7 @@ export default function WorldScreen() {
           {/* 홈 */}
           {/* 메인 캐릭터. 누르면 모은 캐릭터 중에서 고름 */}
           {!(picking && collected.length) && (
-            <Pressable style={shrink(box(57, Y.home + 282, 257, 257))} onPress={tap(() => setPicking(true))} disabled={!free}>
+            <Pressable ref={queenRef} style={shrink(box(57, Y.home + 282, 257, 257))} onPress={tap(() => setPicking(true))} disabled={!free}>
               <Image source={CHAR_IMG[mainChar]} style={StyleSheet.absoluteFill} />
             </Pressable>
           )}
@@ -642,6 +716,8 @@ export default function WorldScreen() {
               {collected.includes(c.id) && <Image source={c.src} style={StyleSheet.absoluteFill} />}
             </Pressable>
           ))}
+          {/* 투어가 비석 전체를 비출 때 재는 투명 마커. 아이콘들의 실제 바운딩 박스(STONE_BOUNDS)라 숫자를 따로 어림하지 않음 */}
+          <View ref={stoneRef} pointerEvents="none" style={box(STONE_BOUNDS.x, STONE_BOUNDS.y, STONE_BOUNDS.w, STONE_BOUNDS.h)} />
           {liquid && <TreeLiquid s={s} holes={liquid} delay={SLIDE_MS} draining={draining} shade={{ top: Y.stone, height: H + 100 }} />}
           {/* 작게 시작해 커지며 나타남. 새 식물류는 미미르의 첫 말(가문) 다음, "처음 만나는 아이"에서 등장 */}
           {step === 'result' && !filling && !draining && result && (!liquid || lines.length < 3) && (
@@ -652,6 +728,7 @@ export default function WorldScreen() {
 
           {/* 샘: 미미르는 bg_master에 그려져 있음. 누르면 한마디 */}
           <Pressable
+            ref={mimirRef}
             style={box(70, 7960, 220, 330)}
             onPress={tap(() => setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }))}
             disabled={!free}
@@ -660,8 +737,8 @@ export default function WorldScreen() {
           />
         </Animated.View>
           {/* 상층부 깃발(화분 문양) = 반려식물 등록, 홈 깃발(까마귀 문양) = 식물 수집 */}
-          <Flag s={s} pos={pos} station={Y.top} y={502} w={149} h={321} source={img.careFlag} free={free} onPress={startRegister} />
-          <Flag s={s} pos={pos} station={Y.home} y={128} w={149} h={321} source={img.addFlag} free={free} onPress={() => openCamera('collect')} />
+          <Flag s={s} pos={pos} station={Y.top} y={502} w={149} h={321} source={img.careFlag} free={free} onPress={startRegister} targetRef={topFlagRef} />
+          <Flag s={s} pos={pos} station={Y.home} y={128} w={149} h={321} source={img.addFlag} free={free} onPress={() => openCamera('collect')} targetRef={homeFlagRef} />
         </View>
       </GestureDetector>
 
@@ -743,12 +820,19 @@ export default function WorldScreen() {
       {/* 처음 들어온 사람에게 조작법을 보여주는 투어. 설명하는 자리만 밝게 두고 나머지는 어둡게, 눌러서 다음으로 */}
       {tour !== null && tourReady && (
         <Pressable style={StyleSheet.absoluteFill} onPress={nextTourStep} accessibilityRole="button" accessibilityLabel="다음">
-          {TOUR[tour].rect ? (
-            <TourSpotlight width={width} height={height} s={s} rect={TOUR[tour].rect} />
+          {spotlightRect ? (
+            <TourSpotlight width={width} height={height} rect={spotlightRect} />
           ) : (
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim]} />
           )}
-          <TextBox s={s} title="미미르" body={TOUR_LINES[tour]} />
+          {/* 투어는 슈나(홈 기본 캐릭터 c413)가 안내함 */}
+          <Image
+            pointerEvents="none"
+            source={PORTRAITS.c413}
+            contentFit="contain"
+            style={[styles.portrait, { width: 180 * s, height: 180 * s, bottom: 32 + 225 * s, marginLeft: -170 * s }]}
+          />
+          <TextBox s={s} title="슈나" body={TOUR_LINES[tour]} />
           <Pressable style={[styles.tourSkip, { top: 48 * s }]} onPress={skipTour} accessibilityRole="button" accessibilityLabel="투어 건너뛰기">
             <Text style={styles.tourSkipLabel}>건너뛰기</Text>
           </Pressable>
@@ -880,7 +964,7 @@ function Lens({ camRef, flash, onReady }: {
 }
 
 // 깃발: 화면에 고정. 층에 도착하면 깃대 밑동을 축으로 돌아 들어와 8° 기울어 서고, 떠나면 왼쪽으로 돌아 나감
-function Flag({ s, pos, station, y, w, h, source, free, onPress }: {
+function Flag({ s, pos, station, y, w, h, source, free, onPress, targetRef }: {
   s: number;
   pos: SharedValue<number>;
   station: number;
@@ -890,6 +974,7 @@ function Flag({ s, pos, station, y, w, h, source, free, onPress }: {
   source: number;
   free: boolean;
   onPress: () => void;
+  targetRef?: React.RefObject<any>; // 투어가 실제 화면 위치를 잴 때 씀(기울어진 채로도 측정값을 그대로 씀)
 }) {
   // 다 돌아 나간 뒤에는 화면 밖으로 빼서, 다른 층에서 깃대 밑동을 눌러도 반응하지 않게
   const style = useAnimatedStyle(() => {
@@ -897,7 +982,7 @@ function Flag({ s, pos, station, y, w, h, source, free, onPress }: {
     return { transform: [{ translateX: t === 1 ? -1000 : 0 }, { rotate: `${8 - 50 * t}deg` }] };
   });
   return (
-    <Animated.View style={[at(s)(-20, y, w, h), styles.flag, style]}>
+    <Animated.View ref={targetRef} style={[at(s)(-20, y, w, h), styles.flag, style]}>
       <Pressable style={sink(styles.fill)} onPress={tap(onPress)} disabled={!free}>
         <Image source={source} style={StyleSheet.absoluteFill} />
       </Pressable>
@@ -906,11 +991,13 @@ function Flag({ s, pos, station, y, w, h, source, free, onPress }: {
 }
 
 // 투어 중 설명하는 자리만 밝게 두고 나머지를 어둡게. RN엔 구멍 뚫린 사각형이 없어 둘레 4장으로 감싼다.
-function TourSpotlight({ width, height, s, rect }: { width: number; height: number; s: number; rect: { x: number; y: number; w: number; h: number } }) {
-  const x = Math.max(0, rect.x * s);
-  const y = Math.max(0, rect.y * s);
-  const right = Math.min(width, (rect.x + rect.w) * s);
-  const bottom = Math.min(height, (rect.y + rect.h) * s);
+// rect 는 measureInWindow로 잰 실제 window 기준 좌표(이미 기기·스케일 반영돼 있어 추가 계산 없이 그대로 씀).
+const TOUR_PAD = 8; // 타겟 상하좌우에 둘 여백. 테두리가 이 여백 안에 그려져 타겟을 가리지 않음
+function TourSpotlight({ width, height, rect }: { width: number; height: number; rect: Rect }) {
+  const x = Math.max(0, rect.x - TOUR_PAD);
+  const y = Math.max(0, rect.y - TOUR_PAD);
+  const right = Math.min(width, rect.x + rect.width + TOUR_PAD);
+  const bottom = Math.min(height, rect.y + rect.height + TOUR_PAD);
   const w = Math.max(0, right - x);
   const h = Math.max(0, bottom - y);
   return (
