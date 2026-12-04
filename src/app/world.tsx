@@ -47,7 +47,7 @@ const img = {
 // bg_master 위에서 아래로: 상층부, 전환, 홈, 전환, 비석, 전환, 샘. 층 사이에 빈 벽이 있음.
 // Y = 층마다 멈추는 위치(화면 맨 위). 한 화면(약 780~840)에 전환 그림이 안 걸리게 잡음.
 const MASTER_H = 8400;
-const Y = { top: 0, home: 2515, stone: 5080, mimir: MASTER_H - H };
+const Y = { top: 0, home: 2515, stone: 5050, mimir: MASTER_H - H }; // 비석은 배너에 덜 가리게 30 아래로 보이도록 5080 → 5050
 const STONE = { x: -2, y: 5054 }; // 비석 아이콘 좌표(아래 표)의 기준점
 // 슬라이드 속도 조절 knob. 길수록 느림.
 const SLIDE_MS = 1800; // 코드로 역 이동(샘→비석 등)
@@ -454,8 +454,8 @@ export default function WorldScreen() {
   });
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -pos.value * s }] }));
   // 위쪽 장식: 연극 막처럼 층을 떠나면 올라가고, 다음 층에 닿으면 내려옴
-  // 층마다 덜 내리는 정도(디자인 px, 160 = 아예 안 내림): 상층부 안 보임, 비석·샘은 가리지 않게 조금만
-  const CURTAIN_UP = [160, 0, 70, 25];
+  // 층마다 덜 내리는 정도(디자인 px, 160 = 아예 안 내림): 상층부 안 보임
+  const CURTAIN_UP = [160, 15, 15, 15]; // 홈·비석·샘 모두 배너 끝 145 로 맞춤
   const curtain = useAnimatedStyle(() => {
     const ds = stops.map((y) => Math.abs(pos.value - y));
     const i = ds.indexOf(Math.min(...ds));
@@ -465,12 +465,12 @@ export default function WorldScreen() {
   // 설정 깃발: 배너보다 늦게 내려오고 빨리 올라가서(제곱 곡선 + 짧은 거리) 출렁이는 느낌.
   const SET_HIDE = 120; // 다 올리면 화면 밖으로 나가는 거리(디자인 px). 깃발 아래 끝이 110
   const flagAway = useSharedValue(0); // 1이면 깃발을 화면 밖까지 올림
-  // 깃발은 배너 뒤에 매달려, 층마다 배너 끝 아래로 문양(톱니)까지 FLAG_PEEK 만큼 보임. 배너가 없는 상층부는 원래 자리
+  // 깃발은 배너 뒤에 매달려 아래 끝의 문양(톱니)이 보임. 배너가 있는 층은 모두 같은 높이, 없는 상층부는 원래 자리
   const FLAG_PEEK = 70;
   const settingFlag = useAnimatedStyle(() => {
     const ds = stops.map((y) => Math.abs(pos.value - y));
     const i = ds.indexOf(Math.min(...ds));
-    const drop = CURTAIN_UP[i] >= 160 ? 0 : 160 - CURTAIN_UP[i] + FLAG_PEEK - 110; // 110 = 깃발 아래 끝
+    const drop = CURTAIN_UP[i] >= 160 ? 0 : 130 + FLAG_PEEK - 110; // 배너가 있는 층은 깃발 아래 끝을 200 에 둠(110 = 원래 아래 끝)
     const t = Math.max(Math.min(ds[i] / (H / 3), 1) ** 0.5, flagAway.value);
     return { transform: [{ translateY: (drop * (1 - t) - SET_HIDE * t) * s }] };
   });
