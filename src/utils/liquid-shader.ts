@@ -44,7 +44,7 @@ float caustic(float2 p, float t) {
 float3 water(float2 p, float d, float t) {
   // d: 수면에서 아래로의 깊이(px)
   float deep = (1.0 - exp(-d / 200.0)) * 0.8;
-  float3 col = mix(float3(0.21, 0.0, 0.018), float3(0.065, 0.0, 0.008), deep);
+  float3 col = mix(float3(0.25, 0.0, 0.022), float3(0.08, 0.0, 0.01), deep);
   col += float3(0.15, 0.0, 0.014) * exp(-d / 8.0);
   float lightFall = 0.3 + 0.7 * exp(-d / 90.0);
   // 물결에 굴절돼 흔들리는 좌표
@@ -90,7 +90,7 @@ half4 main(float2 p) {
   float above = max(-d, 0.0);
   float haze = exp(-above / 18.0);
   // 수면 바로 위는 물빛 그대로 이어지다가 위로 갈수록 검붉은 기운으로 바뀜
-  float3 air = mix(float3(0.22, 0.02, 0.035), water(p, 0.0, t), exp(-above / 2.5));
+  float3 air = mix(float3(0.26, 0.024, 0.04), water(p, 0.0, t), exp(-above / 2.5));
   float wet = smoothstep(-2.0, 2.0, d); // 경계를 넓게 풀어 물과 위 기운이 스며들듯 이어짐
   float3 col = mix(air, water(p, max(d, 0.0), t), wet);
 
