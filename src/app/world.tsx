@@ -5,7 +5,7 @@ import { Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, type PressableStateCallbackType, type StyleProp, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp, type SharedValue, useAnimatedStyle, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import * as api from '@/api';
@@ -19,9 +19,10 @@ import { CARE, type CareKind, careThanks, doneToday } from '@/utils/care';
 import { CLIMB_HOLD_MS, climbPath } from '@/utils/climb';
 import { drainTotal, fillDuration, type Hole } from '@/utils/liquid';
 import { againLine, mimirLine, unlockLine } from '@/utils/mimir-line';
-import { displayName } from '@/utils/names';
+import { NO_ART } from '@/utils/greeting';
+import { displayName, PERSONAL_NAMES } from '@/utils/names';
 import { MIMIR_TALK, pickTalk } from '@/utils/talk';
-import { isTutorialSeen, markTutorialSeen, notifyTourDone, TOUR_LINES, tutorialEligible } from '@/utils/tutorial';
+import { isTutorialSeen, markTutorialSeen, notifyTourDone, TOUR_LINES, TOUR_SPEAKER, tutorialEligible } from '@/utils/tutorial';
 
 // 모든 좌표는 디자인 기준(가로 360, 섹션 하나 세로 800) 픽셀. 화면 폭에 맞춰 scale 곱함.
 const W = 360;
@@ -275,10 +276,12 @@ export default function WorldScreen() {
   const box = at(s);
 
   // 투어가 멈추는 역과, 그 역에서 밝혀 둘 타겟. target 이 없으면 화면 전체를 그냥 어둡게.
-  // TOUR_LINES(대사)와 순서를 맞춘다: 홈 깃발 → 상층부 깃발 → 홈의 여신님 → 비석 → 미미르 → 상층부 나무 자리 → 홈으로 돌아와 마무리.
-  const TOUR: { station: number; target: TourTarget | null }[] = [
+  // TOUR_LINES(대사)와 순서를 맞춘다: 검은 화면 첫마디 → 홈 깃발 → 상층부 깃발 → 홈의 여신님 → 비석 → 미미르 → 상층부 나무 자리 → 홈으로 돌아와 마무리.
+  // boxBottom: 대화창이 밝힌 곳을 가리면 대화창 아래 끝을 화면 위에서 이 높이(디자인 px)에 둠. black: 화면을 완전히 까맣게
+  const TOUR: { station: number; target: TourTarget | null; boxBottom?: number; black?: boolean }[] = [
+    { station: Y.home, target: null, black: true },
     { station: Y.home, target: 'homeFlag' },
-    { station: Y.top, target: 'topFlag' },
+    { station: Y.top, target: 'topFlag', boxBottom: 495 }, // 왼쪽 아래 화분 깃발을 가리지 않게 대화창을 위로
     { station: Y.home, target: 'queen' },
     { station: Y.stone, target: 'stone' },
     { station: mimirY, target: 'mimir' },
@@ -400,7 +403,9 @@ export default function WorldScreen() {
     setTour(i);
     setTourReady(false);
     goTo(TOUR[i].station);
-    setTimeout(() => measureAndShow(i), SLIDE_MS);
+    // 같은 역에 머무는 단계(검은 첫마디 → 홈 깃발 등)는 미끄러질 게 없으니 바로 보여줌
+    const stay = i > 0 && TOUR[i - 1].station === TOUR[i].station;
+    setTimeout(() => measureAndShow(i), stay ? 50 : SLIDE_MS);
   };
   // 1단계는 화면이 이미 그 역에서 시작해 움직이지 않으므로, 마운트 뒤 한 번만 재서 보여줌
   useEffect(() => {
@@ -412,10 +417,15 @@ export default function WorldScreen() {
     if (tour !== null) measureAndShow(tour);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height]);
+  const [tourOutro, setTourOutro] = useState(false); // 투어가 끝나고 접속 인사 전에 잠깐 까매지는 동안
   const finishTour = () => {
     markTutorialSeen();
     setTour(null);
-    notifyTourDone(); // login-gate가 미뤄 둔 접속 인사를 이제 보여주게 함
+    setTourOutro(true);
+    setTimeout(() => {
+      setTourOutro(false);
+      notifyTourDone(); // login-gate가 미뤄 둔 접속 인사를 이제 보여주게 함
+    }, 900);
   };
   const nextTourStep = () => {
     if (tour === null) return;
@@ -423,6 +433,8 @@ export default function WorldScreen() {
     else finishTour();
   };
   const skipTour = finishTour;
+  // 대화창 아래 끝의 화면 아래로부터 거리(px)
+  const tourBoxBottom = tour !== null && TOUR[tour].boxBottom !== undefined ? height - TOUR[tour].boxBottom! * s : 32;
   // 지하철처럼: 살짝 튕기거나 조금만 끌어도 옆 역으로, 아니면 제자리. 한 번에 한 역만.
   const pan = usePanGesture({
     enabled: free,
@@ -668,7 +680,7 @@ export default function WorldScreen() {
     const c = byId(id);
     // 아직 못 모은 식물류는 이름·설명 숨김
     setDetail(c && collected.includes(id)
-      ? { name: displayName(c), desc: c.description, char: CHAR_IMG[id] }
+      ? { name: displayName(c), desc: c.description, char: NO_ART.has(id) ? undefined : CHAR_IMG[id] } // 임시 그림뿐인 아이는 그림 없이 설명만
       : { name: '???', desc: '아직 만나지 못한 아이로군. 하층부에서 찾아보게.' });
   };
 
@@ -729,7 +741,7 @@ export default function WorldScreen() {
           {/* 샘: 미미르는 bg_master에 그려져 있음. 누르면 한마디 */}
           <Pressable
             ref={mimirRef}
-            style={box(70, 7960, 220, 330)}
+            style={box(75, 7870, 250, 370)} // 머리끝(7880)부터 우물 아래(8230)까지
             onPress={tap(() => setTalk({ title: '미미르', body: nextTalk(MIMIR_TALK) }))}
             disabled={!free}
             accessibilityRole="button"
@@ -786,7 +798,8 @@ export default function WorldScreen() {
               ))}
             </Pressable>
           ) : (
-            <TextBox s={s} title="미미르" body="아직 만난 아이가 없네. 깃발을 눌러 찾아보게." />
+            // 모은 아이가 없으면 메인 캐릭터는 기본값 슈나라, 슈나가 직접 말함
+            <TextBox s={s} title={PERSONAL_NAMES[TOUR_SPEAKER]} body={'아직 모은 애가 없잖아.\n까마귀 깃발 눌러서 찾아와 봐.'} />
           )}
         </Pressable>
       )}
@@ -818,21 +831,27 @@ export default function WorldScreen() {
         </Pressable>
       )}
       {/* 처음 들어온 사람에게 조작법을 보여주는 투어. 설명하는 자리만 밝게 두고 나머지는 어둡게, 눌러서 다음으로 */}
+      {/* 투어 끝: 잠깐 까매졌다가 걷히며 접속 인사로 넘어감 */}
+      {tourOutro && <Animated.View pointerEvents="none" entering={FadeIn.duration(200)} exiting={FadeOut.duration(500)} style={[StyleSheet.absoluteFill, styles.black]} />}
       {tour !== null && tourReady && (
         <Pressable style={StyleSheet.absoluteFill} onPress={nextTourStep} accessibilityRole="button" accessibilityLabel="다음">
           {spotlightRect ? (
             <TourSpotlight width={width} height={height} rect={spotlightRect} />
           ) : (
-            <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim]} />
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, TOUR[tour].black ? styles.black : styles.tourDim]} />
           )}
-          {/* 투어는 슈나(홈 기본 캐릭터 c413)가 안내함 */}
-          <Image
-            pointerEvents="none"
-            source={PORTRAITS.c413}
-            contentFit="contain"
-            style={[styles.portrait, { width: 180 * s, height: 180 * s, bottom: 32 + 225 * s, marginLeft: -170 * s }]}
-          />
-          <TextBox s={s} title="슈나" body={TOUR_LINES[tour]} />
+          {/* 투어는 슈나(홈 기본 캐릭터)가 안내함. 대화창 오른쪽 위에 서고 하반신은 대화창 뒤로 가려짐.
+              홈은 뒤에 슈나가 이미 있고, 화분 깃발 단계는 대화창이 위로 올라가 자리가 없어 안 띄움 */}
+          {PORTRAITS[TOUR_SPEAKER] && TOUR[tour].station !== Y.home && TOUR[tour].boxBottom === undefined && (
+            <Animated.View key={`${tour}`} entering={FadeIn.duration(300)} style={StyleSheet.absoluteFill} pointerEvents="none">
+              <Image
+                source={PORTRAITS[TOUR_SPEAKER]}
+                contentFit="contain"
+                style={[styles.portrait, { width: 220 * s, height: 220 * s, bottom: tourBoxBottom + 190 * s, marginLeft: -15 * s }]}
+              />
+            </Animated.View>
+          )}
+          <TextBox s={s} title={PERSONAL_NAMES[TOUR_SPEAKER]} body={TOUR_LINES[tour]} bottom={tourBoxBottom} />
           <Pressable style={[styles.tourSkip, { top: 48 * s }]} onPress={skipTour} accessibilityRole="button" accessibilityLabel="투어 건너뛰기">
             <Text style={styles.tourSkipLabel}>건너뛰기</Text>
           </Pressable>
@@ -1002,18 +1021,18 @@ function TourSpotlight({ width, height, rect }: { width: number; height: number;
   const h = Math.max(0, bottom - y);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={[styles.dim, { position: 'absolute', left: 0, top: 0, width, height: y }]} />
-      <View style={[styles.dim, { position: 'absolute', left: 0, top: y + h, width, height: Math.max(0, height - (y + h)) }]} />
-      <View style={[styles.dim, { position: 'absolute', left: 0, top: y, width: x, height: h }]} />
-      <View style={[styles.dim, { position: 'absolute', left: x + w, top: y, width: Math.max(0, width - (x + w)), height: h }]} />
+      <View style={[styles.tourDim, { position: 'absolute', left: 0, top: 0, width, height: y }]} />
+      <View style={[styles.tourDim, { position: 'absolute', left: 0, top: y + h, width, height: Math.max(0, height - (y + h)) }]} />
+      <View style={[styles.tourDim, { position: 'absolute', left: 0, top: y, width: x, height: h }]} />
+      <View style={[styles.tourDim, { position: 'absolute', left: x + w, top: y, width: Math.max(0, width - (x + w)), height: h }]} />
       <View style={[styles.spotlightBorder, { left: x, top: y, width: w, height: h }]} />
     </View>
   );
 }
 
-function TextBox({ s, title, body }: { s: number; title: string; body: string }) {
+function TextBox({ s, title, body, bottom }: { s: number; title: string; body: string; bottom?: number }) {
   return (
-    <DialogBox s={s} id={`${title}|${body}`} title={title}>
+    <DialogBox s={s} id={`${title}|${body}`} title={title} bottom={bottom}>
       <Text style={styles.body}>{body}</Text>
     </DialogBox>
   );
@@ -1060,6 +1079,8 @@ const styles = StyleSheet.create({
   plant: { position: 'absolute' },
   page: { flex: 1, overflow: 'hidden' },
   dim: { backgroundColor: 'rgba(0,0,0,0.5)' },
+  black: { backgroundColor: '#000' },
+  tourDim: { backgroundColor: 'rgba(0,0,0,0.7)' }, // 투어에서 밝힌 곳 밖. 슈나·대화가 잘 보이게 다른 어둠보다 진하게
   spotlightBorder: { position: 'absolute', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', borderRadius: 8 },
   tourSkip: { position: 'absolute', right: 16, paddingHorizontal: 10, paddingVertical: 6 },
   tourSkipLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 13, textDecorationLine: 'underline' },
