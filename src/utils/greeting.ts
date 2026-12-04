@@ -68,8 +68,9 @@ export function plantLine(plants: UserPlantStatus[], today: string): GreetingLin
   return { title: plants[0].nickname, body: '왔는가. 오늘은 기분이 좋다네.', speaker: plants[0].character_id };
 }
 
-// 아직 임시 그림뿐인 아이들은 들어올 때 나오지 않음. 디자이너 그림이 들어오면 여기서 뺌.
-const NO_ART = new Set(['c111', 'c112', 'c113', 'c211']);
+// 아직 임시 그림뿐인 아이들. 들어올 때 인사에 안 나오고, 비석에서 눌러도 그림을 안 띄움. 디자이너 그림이 들어오면 여기서 뺌.
+// c211 은 #27 에서 그림이 들어와 뺌.
+export const NO_ART = new Set(['c111', 'c112', 'c113']);
 
 /**
  * 들어왔을 때 말 거는 아이: 가진 캐릭터(모은 식물류와 반려식물) 중 아무나 하나가,
