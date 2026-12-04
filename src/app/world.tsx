@@ -352,13 +352,17 @@ export default function WorldScreen() {
     const up = CURTAIN_UP[i] + (160 - CURTAIN_UP[i]) * Math.min(ds[i] / (H / 2), 1);
     return { transform: [{ translateY: -up * s }] };
   });
-  // 설정 깃발: 초록 배너 앞에 조금만 내려옴. 배너보다 늦게 내려오고 빨리 올라가서(제곱 곡선 + 짧은 거리) 출렁이는 느낌.
+  // 설정 깃발: 배너보다 늦게 내려오고 빨리 올라가서(제곱 곡선 + 짧은 거리) 출렁이는 느낌.
   const SET_HIDE = 120; // 다 올리면 화면 밖으로 나가는 거리(디자인 px). 깃발 아래 끝이 110
   const flagAway = useSharedValue(0); // 1이면 깃발을 화면 밖까지 올림
+  // 깃발은 배너 뒤에 매달려, 층마다 배너 끝 아래로 문양(톱니)까지 FLAG_PEEK 만큼 보임. 배너가 없는 상층부는 원래 자리
+  const FLAG_PEEK = 70;
   const settingFlag = useAnimatedStyle(() => {
-    const d = Math.min(...stops.map((y) => Math.abs(pos.value - y)));
-    const up = SET_HIDE * Math.max(Math.min(d / (H / 3), 1) ** 0.5, flagAway.value);
-    return { transform: [{ translateY: -up * s }] };
+    const ds = stops.map((y) => Math.abs(pos.value - y));
+    const i = ds.indexOf(Math.min(...ds));
+    const drop = CURTAIN_UP[i] >= 160 ? 0 : 160 - CURTAIN_UP[i] + FLAG_PEEK - 110; // 110 = 깃발 아래 끝
+    const t = Math.max(Math.min(ds[i] / (H / 3), 1) ** 0.5, flagAway.value);
+    return { transform: [{ translateY: (drop * (1 - t) - SET_HIDE * t) * s }] };
   });
   // 식별 결과(미미르가 말하는 동안)·물이 차고 빠지는 동안·반려식물 진단 박스(그 자리에 삭제 배너가 내려옴)에는 깃발을 올림
   const away = step === 'analyzing' || step === 'result' || !!liquid || plantMenu !== 'closed';
@@ -623,14 +627,14 @@ export default function WorldScreen() {
         </View>
       </GestureDetector>
 
-      <Animated.View pointerEvents="none" style={[box(0, 0, 360, 160), curtain]}>
-        <Image source={img.top} style={StyleSheet.absoluteFill} />
-      </Animated.View>
-      {/* 설정 깃발(원본 80×250의 0.6배): 초록 배너 앞 */}
+      {/* 설정 깃발(원본 80×250의 0.6배): 초록 배너 뒤에 매달려 아래 끝만 튀어나옴. 배너가 눌림을 막지 않아 배너 위를 눌러도 열림 */}
       <Animated.View style={[box(296, -40, 48, 150), settingFlag]}>
         <Pressable style={sink(styles.fill)} onPress={() => setSettings(true)} disabled={!free} accessibilityRole="button" accessibilityLabel="설정">
           <Image source={img.settingBtn} style={StyleSheet.absoluteFill} />
         </Pressable>
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[box(0, 0, 360, 160), curtain]}>
+        <Image source={img.top} style={StyleSheet.absoluteFill} />
       </Animated.View>
 
       {step === 'analyzing' && (
@@ -724,10 +728,10 @@ export default function WorldScreen() {
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, eyeBannerStyle]}>
             {/* 위쪽 왼쪽·가운데·오른쪽: 뒤로, 앨범, 플래시 */}
-            {banner(27, -50, img.backBtn, '뒤로', closeCamera)}
-            {banner(160, -50, img.albumBtn, '앨범에서 고르기', onGallery)}
+            {banner(27, -30, img.backBtn, '뒤로', closeCamera)}
+            {banner(160, -30, img.albumBtn, '앨범에서 고르기', onGallery)}
             {/* 플래시를 켜면 배너가 조금 더 내려옴 */}
-            {banner(292, flash ? -40 : -50, img.flashBtn, flash ? '플래시 끄기' : '플래시 켜기', () => setFlash(!flash))}
+            {banner(292, flash ? -20 : -30, img.flashBtn, flash ? '플래시 끄기' : '플래시 켜기', () => setFlash(!flash))}
           </Animated.View>
         </View>
       </Modal>
